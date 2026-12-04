@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test("Close Box", async ({ page }) => {
+  // ==================================================
+  // TEST PROCEDURE 1: Load the QA login credentials
+  // ==================================================
   const username = process.env.QA_USERNAME;
   const password = process.env.QA_PASSWORD;
 
@@ -10,31 +13,39 @@ test("Close Box", async ({ page }) => {
     );
   }
 
+  // ==================================================
+  // TEST PROCEDURE 2: Open the application login page
+  // ==================================================
   await page.goto("https://www-test.scrapcatapp.com/");
 
-  // Login
+  // ==================================================
+  // TEST PROCEDURE 3: Enter credentials and log in
+  // ==================================================
   await page.getByRole("textbox", { name: "Username" }).fill(username);
-
   await page.getByRole("textbox", { name: "UserPasswordname" }).fill(password);
-
   await page.getByRole("button", { name: /Log in/ }).click();
 
-  //Verify successful login
+  // ==================================================
+  // TEST PROCEDURE 4: Verify login and select Seller Account
+  // ==================================================
   await expect(page.getByText("Seller Account")).toBeVisible({
     timeout: 15000,
   });
 
-  // Navigate to Seller Account
   await page
     .getByText("Seller Account", {
       exact: true,
     })
     .click();
 
-  // Navigate to the specific yard
+  // ==================================================
+  // TEST PROCEDURE 5: Open the target seller yard
+  // ==================================================
   await page.getByText("JomarTestYard", { exact: true }).click();
 
-  // Locate the specific box
+  // ==================================================
+  // TEST PROCEDURE 6: Locate box ALDAQ
+  // ==================================================
   const boxRow = page.getByRole("row").filter({
     has: page.getByRole("link", {
       name: "ALDAQ",
@@ -43,7 +54,9 @@ test("Close Box", async ({ page }) => {
   });
   await expect(boxRow).toBeVisible();
 
-  // Select Close Box
+  // ==================================================
+  // TEST PROCEDURE 7: Select and confirm Close Box
+  // ==================================================
   await boxRow.getByRole("combobox").selectOption({
     label: "Close Box",
   });
@@ -56,7 +69,9 @@ test("Close Box", async ({ page }) => {
     .getByRole("button", { name: "Close Box", exact: true })
     .click();
 
-  // Verify the expected result
+  // ==================================================
+  // TEST PROCEDURE 8: Verify the box is closed
+  // ==================================================
   await expect(
     boxRow.getByRole("cell", {
       name: "Closed",
