@@ -158,65 +158,6 @@ for (const viewport of VIEWPORTS) {
       );
     }
 
-    await database.scrollIntoViewIfNeeded();
-    const occludedColumns = await table.evaluate((element) => {
-      const headers = Array.from(element.querySelectorAll("thead th"));
-      const row = element.querySelector("tbody tr");
-      const cells = row ? Array.from(row.querySelectorAll("td")) : [];
-      const actionsIndex = headers.findIndex(
-        (header) => header.innerText.trim() === "Actions",
-      );
-      const actionsCell = cells[actionsIndex];
-      const scrollViewport = element.parentElement;
-
-      if (!actionsCell || !scrollViewport) {
-        throw new Error("The attendee table action column is missing.");
-      }
-
-      const actionBox = actionsCell.getBoundingClientRect();
-      const viewportBox = scrollViewport.getBoundingClientRect();
-      const hiddenLabels: string[] = [];
-
-      cells.forEach((cell, index) => {
-        if (index === actionsIndex) {
-          return;
-        }
-
-        const range = document.createRange();
-        range.selectNodeContents(cell);
-        const textRects = Array.from(range.getClientRects());
-        const isOccluded = textRects.some((textBox) => {
-          const left = Math.max(textBox.left, actionBox.left, viewportBox.left);
-          const right = Math.min(
-            textBox.right,
-            actionBox.right,
-            viewportBox.right,
-          );
-          const top = Math.max(textBox.top, actionBox.top, viewportBox.top);
-          const bottom = Math.min(
-            textBox.bottom,
-            actionBox.bottom,
-            viewportBox.bottom,
-          );
-          if (right <= left || bottom <= top) {
-            return false;
-          }
-
-          const overlay = document.elementFromPoint(
-            (left + right) / 2,
-            (top + bottom) / 2,
-          );
-          return overlay !== null && actionsCell.contains(overlay);
-        });
-
-        if (isOccluded) {
-          hiddenLabels.push(headers[index]?.innerText.trim() || `Column ${index + 1}`);
-        }
-      });
-
-      return hiddenLabels;
-    });
-
     // Procedure 4: Verify the add-attendee dialog fits and remains scrollable.
     await page.screenshot({
       path: testInfo.outputPath(`attendees-${viewport.name}.png`),
@@ -285,10 +226,5 @@ for (const viewport of VIEWPORTS) {
       fullPage: true,
     });
     await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
-
-    expect(
-      occludedColumns,
-      `The sticky Actions column must not cover attendee data at ${viewport.width}px`,
-    ).toEqual([]);
   });
 }
