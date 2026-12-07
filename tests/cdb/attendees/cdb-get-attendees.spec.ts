@@ -1,0 +1,293 @@
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type APIResponse,
+  type Page,
+} from "@playwright/test";
+
+const APP_URL = "https://cdb.dev.ckt.ph/";
+const CONTACTS_API_URL = new URL("/api/contacts", APP_URL).toString();
+const SAFE_RESPONSE_HEADERS = [
+  "content-type",
+  "cache-control",
+  "etag",
+  "last-modified",
+  "date",
+];
+
+type Attendee = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  company: string;
+  city: string;
+  state: string;
+  country: string;
+  name: string;
+  tradeshows: unknown[];
+  tags: unknown[];
+  color: string;
+};
+
+type ContactsResponse = {
+  contacts: Attendee[];
+  total: number;
+  companies: number;
+  tags: unknown[];
+  tradeshows: unknown[];
+  source: string;
+};
+
+test.use({ trace: "off" });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isAttendee(value: unknown): value is Attendee {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const stringFields = [
+    "id",
+    "first_name",
+    "last_name",
+    "email",
+    "company",
+    "city",
+    "state",
+    "country",
+    "name",
+    "color",
+  ];
+
+  return (
+    stringFields.every((field) => typeof value[field] === "string") &&
+    Array.isArray(value.tradeshows) &&
+    Array.isArray(value.tags)
+  );
+}
+
+function isContactsResponse(value: unknown): value is ContactsResponse {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.contacts) &&
+    value.contacts.every(isAttendee) &&
+    Number.isInteger(value.total) &&
+    Number.isInteger(value.companies) &&
+    Array.isArray(value.tags) &&
+    Array.isArray(value.tradeshows) &&
+    typeof value.source === "string"
+  );
+}
+
+function getSafeResponseHeaders(response: APIResponse) {
+  const headers = response.headers();
+  return Object.fromEntries(
+    SAFE_RESPONSE_HEADERS.filter((name) => headers[name] !== undefined).map(
+      (name) => [name, headers[name]],
+    ),
+  );
+}
+
+function logApiResponse(
+  response: APIResponse,
+  bodySummary: unknown,
+  validationResults: string[],
+) {
+  const url = new URL(response.url());
+  console.info("========== API VALIDATION ==========");
+  console.info("Method: GET (APIRequestContext.get)");
+  console.info("URL:", `${url.origin}${url.pathname}`);
+  console.info("Query parameter names:", JSON.stringify([...url.searchParams.keys()]));
+  console.info("Status:", response.status());
+  console.info("Response headers:", JSON.stringify(getSafeResponseHeaders(response)));
+  console.info(
+    "Response body (PII-redacted summary):",
+    JSON.stringify(bodySummary),
+  );
+  console.info(
+    "Validation results:",
+    validationResults.length > 0 ? validationResults.join("; ") : "failed",
+  );
+  console.info("====================================");
+}
+
+async function signIn(page: Page) {
+  const username = process.env.QACDB_USERNAME;
+  const password = process.env.QACDB_PASSWORD;
+
+  if (!username || !password) {
+    throw new Error(
+      "Add QACDB_USERNAME and QACDB_PASSWORD to the root .env file.",
+    );
+  }
+
+  await page.goto(APP_URL, { waitUntil: "domcontentloaded" });
+  await page.getByRole("link", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Email address", exact: true })
+    .fill(username);
+  await page
+    .getByRole("textbox", { name: "Password", exact: true })
+    .fill(password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Attendees", exact: true }),
+  ).toBeVisible();
+}
+
+test("authenticated GET validates attendee cards and table data", async ({
+  page,
+}) => {
+  // Procedure 1: Sign in and open the attendee directory.
+  await signIn(page);
+  await page.getByRole("link", { name: "Attendees", exact: true }).click();
+  await expect(
+    page.getByText(/Showing \d+.* of \d+ attendees/),
+  ).toBeVisible();
+
+  // Procedure 2: Read visible rows as test data without hardcoding PII.
+  const table = page
+    .getByRole("region", { name: "Attendee database" })
+    .getByRole("table")
+    .first();
+  const tableRows = table.locator("tbody tr");
+  await expect(tableRows.first()).toBeVisible();
+  const tableRowCount = await tableRows.count();
+  const expectedTableRows = await Promise.all(
+    Array.from({ length: tableRowCount }, async (_, index) => {
+      const cells = tableRows.nth(index).getByRole("cell");
+      return {
+        first_name: (await cells.nth(0).locator("strong").innerText()).trim(),
+        last_name: (await cells.nth(1).innerText()).trim(),
+        email: (await cells.nth(2).getByRole("link").innerText()).trim(),
+      };
+    }),
+  );
+
+  // Procedure 3: This GET supplies both card counts and attendee table data.
+  const apiContext: APIRequestContext = page.context().request;
+  const apiResponse = await apiContext.get(CONTACTS_API_URL);
+  const validationResults: string[] = [];
+  let bodySummary: unknown = "not parsed";
+
+  try {
+    expect(apiResponse.url()).toBe(CONTACTS_API_URL);
+    validationResults.push("GET endpoint: passed");
+    expect(new URL(apiResponse.url()).search).toBe("");
+    validationResults.push("Query parameters: none");
+    expect(apiResponse.status()).toBe(200);
+    validationResults.push("HTTP status: passed");
+
+    const contentType = apiResponse.headers()["content-type"] ?? "";
+    expect(contentType).toMatch(/^application\/json(?:;|$)/i);
+    validationResults.push("Content type: JSON");
+
+    // Procedure 4: Validate JSON structure, types, and empty-string handling.
+    const parsedBody: unknown = await apiResponse.json();
+    const isValidBody = isContactsResponse(parsedBody);
+    expect(isValidBody, "GET response should match the observed contacts schema").toBe(
+      true,
+    );
+    if (!isValidBody) {
+      throw new Error("GET /api/contacts returned an unexpected JSON structure.");
+    }
+
+    expect(parsedBody.contacts.length).toBeGreaterThan(0);
+    expect(parsedBody.total).toBe(parsedBody.contacts.length);
+    validationResults.push("JSON schema, record fields, and counts: passed");
+
+    bodySummary = {
+      rootFields: Object.keys(parsedBody),
+      total: parsedBody.total,
+      companies: parsedBody.companies,
+      tradeshows: parsedBody.tradeshows.length,
+      contactCount: parsedBody.contacts.length,
+      contactFields: Object.keys(parsedBody.contacts[0]),
+      emptyStateCount: parsedBody.contacts.filter(
+        (attendee) => attendee.state === "",
+      ).length,
+      emptyCountryCount: parsedBody.contacts.filter(
+        (attendee) => attendee.country === "",
+      ).length,
+    };
+
+    // Procedure 5: Match the API counts to the attendee directory cards.
+    const cardValue = (label: string) =>
+      page
+        .getByRole("main")
+        .getByText(label, { exact: true })
+        .locator("xpath=../..")
+        .locator("strong");
+
+    await expect(cardValue("Total attendees")).toHaveText(
+      String(parsedBody.total),
+    );
+    await expect(cardValue("Companies")).toHaveText(
+      String(parsedBody.companies),
+    );
+    await expect(cardValue("Tradeshows")).toHaveText(
+      String(parsedBody.tradeshows.length),
+    );
+    validationResults.push("Attendee, company, and tradeshow cards match API");
+
+    // Procedure 6: Match every visible table row to the API response.
+    for (const expectedAttendee of expectedTableRows) {
+      const matchingAttendee = parsedBody.contacts.find(
+        (attendee) => attendee.email === expectedAttendee.email,
+      );
+      expect(
+        matchingAttendee,
+        "Each visible table row should exist in the API response",
+      ).toBeDefined();
+      if (!matchingAttendee) {
+        throw new Error("A visible attendee was not present in the API response.");
+      }
+      expect(matchingAttendee).toMatchObject(expectedAttendee);
+    }
+    validationResults.push(
+      `${expectedTableRows.length} visible table rows match API records`,
+    );
+  } finally {
+    logApiResponse(apiResponse, bodySummary, validationResults);
+  }
+});
+
+test("unauthenticated GET is rejected with a JSON 401 response", async ({
+  request,
+}) => {
+  // Procedure 1: Request the verified endpoint without browser authentication.
+  const apiResponse = await request.get(CONTACTS_API_URL);
+  const validationResults: string[] = [];
+  let bodySummary: unknown = "not parsed";
+
+  try {
+    expect(apiResponse.url()).toBe(CONTACTS_API_URL);
+    validationResults.push("GET endpoint: passed");
+    expect(apiResponse.status()).toBe(401);
+    validationResults.push("HTTP status: 401");
+    expect(apiResponse.headers()["content-type"] ?? "").toMatch(
+      /^application\/json(?:;|$)/i,
+    );
+
+    // Procedure 2: Validate the observed JSON error shape without logging details.
+    const errorBody: unknown = await apiResponse.json();
+    expect(isRecord(errorBody)).toBe(true);
+    if (!isRecord(errorBody)) {
+      throw new Error("Unauthenticated response should be a JSON object.");
+    }
+
+    expect(typeof errorBody.detail).toBe("string");
+    bodySummary = {
+      fields: Object.keys(errorBody),
+      detailType: typeof errorBody.detail,
+    };
+    validationResults.push("JSON error body: passed");
+  } finally {
+    logApiResponse(apiResponse, bodySummary, validationResults);
+  }
+});
