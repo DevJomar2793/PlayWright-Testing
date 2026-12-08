@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+// Check that the QA account can sign in and reach the account selection page.
 test("SCA login opens the account selection page", async ({ page }) => {
   // ==================================================
   // TEST PROCEDURE 1: Load the QA login credentials

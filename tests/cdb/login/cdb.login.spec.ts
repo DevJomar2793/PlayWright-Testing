@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+// Check that submitting the QA credentials takes the user away from the login page.
 test("CDB login completes successfully", async ({ page }) => {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -26,7 +27,7 @@ test("CDB login completes successfully", async ({ page }) => {
   await loginLink.click();
 
   // ==================================================
-  // TEST PROCEDURE 3: Enter credentials in the existing order
+  // TEST PROCEDURE 3: Fill the email and password fields.
   // ==================================================
   const emailInput = page.getByRole("textbox", {
     name: "Email address",

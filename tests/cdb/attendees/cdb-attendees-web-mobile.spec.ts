@@ -17,6 +17,7 @@ const VIEWPORTS = [
 // The sign-in flow includes form values in its URL; avoid saving them in traces.
 test.use({ trace: "off" });
 
+// Sign in with the QA account and wait for authenticated navigation to appear.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -48,6 +49,7 @@ async function signIn(page: Page) {
   ).toBeVisible({ timeout: UI_TIMEOUT });
 }
 
+// Attach a screenshot when a test ends with an unexpected result.
 test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     await testInfo.attach("failure-screenshot", {
@@ -58,15 +60,18 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 for (const viewport of VIEWPORTS) {
+  // Check the attendee table, navigation, and add dialog without saving a record.
   test(`CDB attendee directory is usable at ${viewport.name}`, async ({
     page,
   }, testInfo) => {
+    // Set the screen size and sign in before opening the directory.
     await page.setViewportSize({
       width: viewport.width,
       height: viewport.height,
     });
     await signIn(page);
 
+    // Open the navigation menu on mobile before selecting Attendees.
     if (viewport.width < 768) {
       await page
         .getByRole("button", { name: "Open navigation", exact: true })
@@ -138,6 +143,7 @@ for (const viewport of VIEWPORTS) {
       expect(tableScroll.overflowX).toMatch(/auto|scroll/);
     }
 
+    // Check the main content width and the sidebar's position at this screen size.
     const [mainBox, sidebarBox] = await Promise.all([
       main.boundingBox(),
       sidebar.boundingBox(),
@@ -193,6 +199,7 @@ for (const viewport of VIEWPORTS) {
       viewport.height + 1,
     );
 
+    // A dialog taller than its visible area must allow vertical scrolling.
     const dialogScroll = await dialog.evaluate((element) => ({
       clientHeight: element.clientHeight,
       scrollHeight: element.scrollHeight,
@@ -206,6 +213,7 @@ for (const viewport of VIEWPORTS) {
       name: "Add attendee",
       exact: true,
     });
+    // Scroll to the submit button and check that it can be reached in the viewport.
     await submitButton.scrollIntoViewIfNeeded();
     const submitBox = await submitButton.boundingBox();
     expect(submitBox, "Add attendee button should have a bounding box").not.toBeNull();
@@ -225,6 +233,7 @@ for (const viewport of VIEWPORTS) {
       path: testInfo.outputPath(`attendees-dialog-${viewport.name}.png`),
       fullPage: true,
     });
+    // Close the dialog without submitting or creating an attendee.
     await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   });
 }

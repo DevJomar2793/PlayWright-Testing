@@ -7,6 +7,7 @@ const CONTACTS_API_URL = new URL("/api/contacts", APP_URL).toString();
 // The sign-in flow includes form values in its URL; avoid saving them in traces.
 test.use({ trace: "off" });
 
+// Sign in with the QA account before opening the protected attendee directory.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -43,9 +44,11 @@ async function signIn(page: Page) {
   ).toBeVisible();
 }
 
+// Create an attendee and check the success message, submitted data, and API response.
 test("authenticated user adds an attendee and receives a successful API response", async ({
   page,
 }) => {
+  // Use a unique email to identify this attendee's request separately from other records.
   const attendee = {
     firstName: "Jomar",
     lastName: "Test",
@@ -147,6 +150,7 @@ test("authenticated user adds an attendee and receives a successful API response
     );
 
     validationResult = "passed";
+  // Print the validation details even when an assertion fails.
   } finally {
     console.info("========== API VALIDATION ==========");
     console.info("Method:", apiRequest.method());

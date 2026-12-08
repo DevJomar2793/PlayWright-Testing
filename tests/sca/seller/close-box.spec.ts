@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 
+// Close box ALDAQ in the selected yard and check that its status becomes Closed.
 test("Close Box", async ({ page }) => {
   // ==================================================
   // TEST PROCEDURE 1: Load the QA login credentials

@@ -24,10 +24,12 @@ type ContactsResponse = {
 
 test.use({ trace: "off" });
 
+// Check that the response value is an object before reading its fields.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Check the attendee fields and lists needed by the search assertions.
 function isAttendee(value: unknown): value is Attendee {
   if (!isRecord(value)) {
     return false;
@@ -51,6 +53,7 @@ function isAttendee(value: unknown): value is Attendee {
   );
 }
 
+// Check the response structure before using it to calculate expected results.
 function isContactsResponse(value: unknown): value is ContactsResponse {
   return (
     isRecord(value) &&
@@ -62,6 +65,7 @@ function isContactsResponse(value: unknown): value is ContactsResponse {
   );
 }
 
+// Match names, email, location, and tradeshows without case differences or outer spaces.
 function matchesSearch(attendee: Attendee, searchTerm: string) {
   const normalizedTerm = searchTerm.trim().toLowerCase();
   if (!normalizedTerm) {
@@ -86,6 +90,7 @@ function matchesSearch(attendee: Attendee, searchTerm: string) {
   );
 }
 
+// Keep only attendees that match both the search text and the chosen tradeshow.
 function expectedResults(
   attendees: Attendee[],
   searchTerm: string,
@@ -98,6 +103,7 @@ function expectedResults(
   );
 }
 
+// Sign in with the QA account before opening the protected attendee directory.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -122,6 +128,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
 }
 
+// Compare visible rows and counts with the expected attendees, including no-match results.
 async function expectResults(
   page: Page,
   table: Locator,
@@ -161,6 +168,7 @@ async function expectResults(
     }),
   );
 
+  // Count repeated records so duplicate names or emails are matched correctly.
   const expectedOccurrences = new Map<string, number>();
   for (const attendee of attendees) {
     const key = JSON.stringify([
@@ -188,6 +196,7 @@ async function expectResults(
   expect(visibleRowsMatchApi).toBe(true);
 }
 
+// Check search, tradeshow filters, combined filters, and empty results against the API data.
 test("attendee search, tradeshow dropdown, and combined filters return matching results", async ({
   page,
 }) => {
@@ -307,7 +316,7 @@ test("attendee search, tradeshow dropdown, and combined filters return matching 
   );
   await expectResults(page, table, combinedResults, pageSize);
 
-  // Procedure 6: Preserve the Codegen deep link and verify its filter state.
+  // Procedure 6: Open a tradeshow-filtered URL and check the selected option and results.
   const filteredUrl = new URL("/contacts", APP_URL);
   filteredUrl.searchParams.set("tradeshow", tradeShow);
   await page.goto(filteredUrl.toString(), { waitUntil: "domcontentloaded" });

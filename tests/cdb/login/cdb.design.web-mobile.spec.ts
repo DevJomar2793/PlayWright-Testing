@@ -13,6 +13,7 @@ const VIEWPORTS = [
   { name: "mobile-430", width: 430, height: 932 },
 ] as const;
 
+// Attach a screenshot when a test ends with an unexpected result.
 test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     await testInfo.attach("failure-screenshot", {
@@ -23,6 +24,7 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 for (const viewport of VIEWPORTS) {
+  // Check branding, form alignment, and responsive layout without submitting credentials.
   test(
     `CDB login layout is usable at ${viewport.name}`,
     async ({ page }, testInfo) => {

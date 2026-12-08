@@ -42,10 +42,12 @@ type ContactsResponse = {
 
 test.use({ trace: "off" });
 
+// Check that a value is an object rather than null or an array.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Check the fields and value types of one attendee before using the record.
 function isAttendee(value: unknown): value is Attendee {
   if (!isRecord(value)) {
     return false;
@@ -71,6 +73,7 @@ function isAttendee(value: unknown): value is Attendee {
   );
 }
 
+// Check the full response structure, including attendee records and counts.
 function isContactsResponse(value: unknown): value is ContactsResponse {
   return (
     isRecord(value) &&
@@ -84,6 +87,7 @@ function isContactsResponse(value: unknown): value is ContactsResponse {
   );
 }
 
+// Include only the listed response headers in the test log.
 function getSafeResponseHeaders(response: APIResponse) {
   const headers = response.headers();
   return Object.fromEntries(
@@ -93,6 +97,7 @@ function getSafeResponseHeaders(response: APIResponse) {
   );
 }
 
+// Log a response summary without personal record details or query values.
 function logApiResponse(
   response: APIResponse,
   bodySummary: unknown,
@@ -116,6 +121,7 @@ function logApiResponse(
   console.info("====================================");
 }
 
+// Sign in with the QA account and wait for authenticated navigation to appear.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -140,6 +146,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
 }
 
+// Check that the attendee API data matches the directory counts and visible rows.
 test("authenticated GET validates attendee cards and table data", async ({
   page,
 }) => {
@@ -257,6 +264,7 @@ test("authenticated GET validates attendee cards and table data", async ({
   }
 });
 
+// Check that requesting attendees without signing in returns a JSON error with status 401.
 test("unauthenticated GET is rejected with a JSON 401 response", async ({
   request,
 }) => {

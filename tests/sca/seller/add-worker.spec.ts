@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 
+// Create a worker with a unique username and check that it appears after saving.
 test("Add Worker in Seller Module", async ({ page }) => {
   // ==================================================
   // TEST PROCEDURE 1: Prepare unique worker test data

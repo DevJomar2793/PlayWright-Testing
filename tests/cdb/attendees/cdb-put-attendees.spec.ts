@@ -6,6 +6,7 @@ const CONTACTS_API_PATH = "/api/contacts";
 // The sign-in flow includes credentials in its URL; keep them out of traces.
 test.use({ trace: "off" });
 
+// Sign in with the QA account before opening the protected attendee directory.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -30,6 +31,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
 }
 
+// Update the record selected by Edit Angela Rivera and check the save response and displayed details.
 test("edit Alex Dela Cruz attendee details and verify the saved record", async ({
   page,
 }, testInfo) => {
@@ -44,7 +46,7 @@ test("edit Alex Dela Cruz attendee details and verify the saved record", async (
   };
 
   try {
-    // Procedure 1: Sign in, open Attendees, and select Alex's recorded edit action.
+    // Procedure 1: Sign in, open Attendees, and select Edit Angela Rivera.
     await signIn(page);
     await page.getByRole("link", { name: "Attendees", exact: true }).click();
     const editButton = page.getByRole("button", {
@@ -55,7 +57,7 @@ test("edit Alex Dela Cruz attendee details and verify the saved record", async (
     await expect(editButton).toBeEnabled();
     await editButton.click();
 
-    // Procedure 2: Verify the edit dialog and load the existing form values.
+    // Procedure 2: Check that the edit dialog and its fields are visible and enabled.
     const dialog = page.getByRole("dialog", { name: "Edit attendee" });
     await expect(dialog).toBeVisible();
 
@@ -99,8 +101,7 @@ test("edit Alex Dela Cruz attendee details and verify the saved record", async (
     await expect(country).toHaveValue(updatedAttendee.country);
 
     // Procedure 4: Observe the save request while the edit dialog is still open.
-    // The Codegen's second page.goto("/contacts") would discard the unsaved form,
-    // so it is omitted as a technical correction to the recorded sequence.
+    // Watch for the save response before clicking so a fast response is not missed.
     const saveButton = page.getByRole("button", {
       name: "Save changes",
       exact: true,
@@ -180,6 +181,7 @@ test("edit Alex Dela Cruz attendee details and verify the saved record", async (
     await expect(updatedRecord).toContainText(updatedAttendee.city);
     await expect(updatedRecord).toContainText(updatedAttendee.state);
     await expect(updatedRecord).toContainText(updatedAttendee.country);
+  // Save failure evidence, then rethrow the original error so the test still fails.
   } catch (error) {
     await page.screenshot({
       path: testInfo.outputPath("edit-attendee-failure.png"),

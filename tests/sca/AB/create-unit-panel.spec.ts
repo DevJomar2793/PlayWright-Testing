@@ -11,6 +11,7 @@ const TEST_IMAGE_PATH = resolve(
 );
 const UI_TIMEOUT = 15000;
 
+// Save an audit claim with a fullness selection, a comment, and a pasted image.
 test("Save a unit audit claim with a pasted image and comment", async ({ page }) => {
   const username = process.env.QA_USERNAME;
   const password = process.env.QA_PASSWORD;
@@ -19,6 +20,7 @@ test("Save a unit audit claim with a pasted image and comment", async ({ page })
     throw new Error("Add QA_USERNAME and QA_PASSWORD to the root .env file.");
   }
 
+  // Allow clipboard access so the test can paste its image into the editor.
   await page.context().grantPermissions(
     ["clipboard-read", "clipboard-write"],
     { origin: new URL(APP_URL).origin },
@@ -144,6 +146,7 @@ test("Save a unit audit claim with a pasted image and comment", async ({ page })
     .first();
   await expect(imagePasteEditorFrame).toBeVisible();
 
+  // Read the test image and copy its PNG data to the browser clipboard.
   const imageBuffer = readFileSync(TEST_IMAGE_PATH);
   await page.evaluate(async (imageDataUrl) => {
     const response = await fetch(imageDataUrl);
@@ -156,6 +159,7 @@ test("Save a unit audit claim with a pasted image and comment", async ({ page })
     ]);
   }, `data:image/png;base64,${imageBuffer.toString("base64")}`);
 
+  // Focus the editor and use the paste shortcut for the current operating system.
   const imagePasteTextbox = page.getByRole("textbox").nth(1);
   await expect(imagePasteTextbox).toBeVisible();
   await imagePasteTextbox.click();
@@ -163,6 +167,7 @@ test("Save a unit audit claim with a pasted image and comment", async ({ page })
     process.platform === "darwin" ? "Meta+V" : "Control+V",
   );
 
+  // Check that the image appears and the claim comment is still present.
   const pastedImage = imagePasteEditorFrame
     .locator(".note-editable img")
     .first();

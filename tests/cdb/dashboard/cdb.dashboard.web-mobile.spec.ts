@@ -14,6 +14,7 @@ const VIEWPORTS = [
   { name: "mobile-430", width: 430, height: 932 },
 ] as const;
 
+// Sign in with the QA account and wait for the dashboard before checking its layout.
 async function signIn(page: Page) {
   const username = process.env.QACDB_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -43,6 +44,7 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: UI_TIMEOUT });
 }
 
+// Return true when two element rectangles cover some of the same space.
 function boxesOverlap(
   first: { x: number; y: number; width: number; height: number },
   second: { x: number; y: number; width: number; height: number },
@@ -55,6 +57,7 @@ function boxesOverlap(
   );
 }
 
+// Attach a screenshot when a test ends with an unexpected result.
 test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     await testInfo.attach("failure-screenshot", {
@@ -65,15 +68,18 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 for (const viewport of VIEWPORTS) {
+  // Check dashboard sections, summary cards, and navigation at each screen size.
   test(`CDB dashboard layout is usable at ${viewport.name}`, async ({
     page,
   }, testInfo) => {
+    // Set the screen size before signing in and checking the dashboard.
     await page.setViewportSize({
       width: viewport.width,
       height: viewport.height,
     });
     await signIn(page);
 
+    // Locate the page regions and summary cards used by the layout checks.
     const main = page.getByRole("main");
     const sidebar = page
       .getByRole("complementary")
@@ -92,6 +98,7 @@ for (const viewport of VIEWPORTS) {
     await expect(totalAttendeesCard).toBeVisible();
     await expect(savedTemplatesCard).toBeVisible();
 
+    // Check that the main dashboard sections are present.
     for (const section of [
       "Email activity",
       "Sender account",
@@ -103,6 +110,7 @@ for (const viewport of VIEWPORTS) {
       ).toBeVisible();
     }
 
+    // Check the recent-send search, status filter, and activity-period buttons.
     const recentSends = page.getByRole("region", {
       name: /^Recent sends\b/,
     });
@@ -123,6 +131,7 @@ for (const viewport of VIEWPORTS) {
       activityPeriod.getByRole("button", { name: "Last 30 days" }),
     ).toBeVisible();
 
+    // Measure the content and cards to check containment and prevent overlap.
     const [mainBox, sidebarBox, attendeesBox, templatesBox] = await Promise.all([
       main.boundingBox(),
       sidebar.boundingBox(),
@@ -151,6 +160,7 @@ for (const viewport of VIEWPORTS) {
     );
     expect(boxesOverlap(attendeesBox, templatesBox)).toBe(false);
 
+    // Mobile hides the sidebar off screen; wider layouts keep it beside the content.
     if (viewport.width < 768) {
       await expect(
         page.getByRole("button", { name: "Open navigation", exact: true }),
@@ -163,6 +173,7 @@ for (const viewport of VIEWPORTS) {
       );
     }
 
+    // Check that the document and body do not create horizontal page overflow.
     const pageWidths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
@@ -171,6 +182,7 @@ for (const viewport of VIEWPORTS) {
     expect(pageWidths.document).toBeLessThanOrEqual(pageWidths.viewport);
     expect(pageWidths.body).toBeLessThanOrEqual(pageWidths.viewport);
 
+    // Save the dashboard for visual review at this screen size.
     await page.screenshot({
       path: testInfo.outputPath(`dashboard-${viewport.name}.png`),
       fullPage: true,

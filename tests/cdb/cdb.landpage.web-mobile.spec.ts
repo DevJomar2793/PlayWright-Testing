@@ -15,6 +15,7 @@ const VIEWPORTS = [
 
 type Box = { x: number; y: number; width: number; height: number };
 
+// Return true when two element rectangles cover some of the same space.
 function boxesOverlap(first: Box, second: Box): boolean {
   return (
     first.x < second.x + second.width &&
@@ -24,6 +25,7 @@ function boxesOverlap(first: Box, second: Box): boolean {
   );
 }
 
+// Attach a screenshot when a test ends with an unexpected result.
 test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     await testInfo.attach("failure-screenshot", {
@@ -34,6 +36,7 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 for (const viewport of VIEWPORTS) {
+  // Check the public page's key elements, positions, and width at each screen size.
   test(`CDB landing page is responsive at ${viewport.name}`, async ({
     page,
   }, testInfo) => {

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 
+// Submit a seller yard using its ZIP code and check that the yard form closes.
 test("Add Yard in Seller Module", async ({ page }) => {
   // ==================================================
   // TEST PROCEDURE 1: Open the application login page

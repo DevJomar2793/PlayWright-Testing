@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+// Check that an invalid username shows an error and keeps the user on the login page.
 test("CDB login fails with invalid credentials", async ({ page }) => {
   const username = process.env.QACDB_WRONG_USERNAME;
   const password = process.env.QACDB_PASSWORD;
@@ -26,7 +27,7 @@ test("CDB login fails with invalid credentials", async ({ page }) => {
   await loginLink.click();
 
   // ==================================================
-  // TEST PROCEDURE 3: Enter credentials in the existing order
+  // TEST PROCEDURE 3: Fill the email and password fields.
   // ==================================================
   const emailInput = page.getByRole("textbox", {
     name: "Email address",
@@ -56,7 +57,7 @@ test("CDB login fails with invalid credentials", async ({ page }) => {
   await loginButton.click();
 
   // ==================================================
-  // TEST PROCEDURE 5: Verify the login form was errored out
+  // TEST PROCEDURE 5: Check the error message and confirm the login page remains open.
   // ==================================================
   const loginError = page.getByRole("alert").filter({
     hasText: "Incorrect email or password.",

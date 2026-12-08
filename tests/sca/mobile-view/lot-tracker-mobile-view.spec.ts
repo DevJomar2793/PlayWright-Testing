@@ -13,6 +13,7 @@ const VIEWPORT_HEIGHT = 844;
 const VIEWPORT_WIDTHS = [320, 375, 425, 576, 768, 992, 1024, 1280, 1440];
 const UI_TIMEOUT = 60000;
 
+// Store the measurements and layout issues for one section at one screen width.
 type ViewportResult = {
   section: string;
   width: number;
@@ -42,6 +43,7 @@ type ResponsiveOptions = {
   controls?: { name: string; locator: Locator }[];
 };
 
+// Check each screen width and collect issues so the final report includes them all.
 async function checkResponsiveViewports(
   page: Page,
   trackerFrame: FrameLocator,
@@ -53,6 +55,7 @@ async function checkResponsiveViewports(
 ): Promise<ViewportResult[]> {
   const results: ViewportResult[] = [];
 
+  // Resize the page before collecting screenshots and layout measurements.
   for (const width of VIEWPORT_WIDTHS) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
     expect(page.viewportSize()).toEqual({ width, height: VIEWPORT_HEIGHT });
@@ -66,6 +69,7 @@ async function checkResponsiveViewports(
       contentType: "image/png",
     });
 
+    // Measure horizontal overflow in both the outer page and the embedded tracker.
     const pageMetrics = await page.locator("body").evaluate((body) => {
       const document = body.ownerDocument;
       return {
@@ -92,6 +96,7 @@ async function checkResponsiveViewports(
             document.documentElement.clientWidth,
         };
       });
+    // Wide tables need a parent container that allows horizontal scrolling.
     const tables = await trackerFrame.locator("table").evaluateAll((elements) =>
       elements.map((table) => {
         const document = table.ownerDocument;
@@ -121,6 +126,7 @@ async function checkResponsiveViewports(
         };
       }),
     );
+    // Check whether the selected content is visible, clipped, or outside the screen.
     const contentVisible = await content.isVisible();
     const contentBounds = await content.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -132,6 +138,7 @@ async function checkResponsiveViewports(
         clipped: element.scrollWidth > element.clientWidth,
       };
     });
+    // Record whether the requested controls and the Close button are available.
     const controls = await Promise.all(
       (options.controls ?? []).map(async ({ name, locator }) => ({
         name,
@@ -145,6 +152,7 @@ async function checkResponsiveViewports(
     const closeEnabled = closeVisible && (await closeButton.isEnabled());
     const widthIssues: string[] = [];
 
+    // Convert the measurements into readable issue messages for this width.
     if (pageMetrics.contentWidth > pageMetrics.viewportWidth) {
       widthIssues.push("Page has horizontal overflow.");
     }
@@ -202,11 +210,13 @@ async function checkResponsiveViewports(
   return results;
 }
 
+// Check lot 4ULA and the 8LOTs section at every width, then report layout issues.
 test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
   page,
 }, testInfo) => {
   test.setTimeout(240000);
 
+  // Load the QA credentials before signing in to Appraisal Boss.
   const username = process.env.QA_USERNAME;
   const password = process.env.QA_PASSWORD;
 
@@ -214,6 +224,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
     throw new Error("Add QA_USERNAME and QA_PASSWORD to the root .env file.");
   }
 
+  // Sign in, select Appraisal Boss, and open LOT Tracker.
   await page.goto(APP_URL);
   await page.getByRole("textbox", { name: "Username" }).click();
   await page.getByRole("textbox", { name: "Username" }).fill("");
@@ -225,6 +236,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
   await page.getByText("Appraisal Boss").click();
   await page.getByRole("link", { name: "LOT Tracker" }).click();
 
+  // Find the AB-221 card in the tracker and open its lots for sale.
   const trackerFrame = page.frameLocator("#iframenextjs");
   const lotForSaleCard = trackerFrame
     .locator("div.cursor-pointer")
@@ -234,12 +246,14 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
   await lotCount.click({ timeout: UI_TIMEOUT });
   await trackerFrame.getByRole("dialog", { name: "LOTs For Sale" }).click();
 
+  // Open lot 4ULA and wait for its transaction summary.
   const lot4ula = trackerFrame.getByRole("cell", { name: /4ULA/ });
   await expect(lot4ula).toBeVisible();
   await lot4ula.click();
 
   const lotSummary = trackerFrame.getByText(/Transaction Summary/);
   await expect(lotSummary).toBeVisible({ timeout: UI_TIMEOUT });
+  // Run the screen-width checks for the lot summary.
   const viewportResults = await checkResponsiveViewports(
     page,
     trackerFrame,
@@ -250,6 +264,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
     { requireClose: true, requireTable: true },
   );
 
+  // Attach the lot-specific measurements as a JSON report for troubleshooting.
   const lot4ulaReportPath = testInfo.outputPath(
     "lot-4ula-responsive-layout-report.json",
   );
@@ -260,6 +275,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
   });
 
   await page.getByRole("link", { name: "LOT Tracker" }).click();
+  // Open the 8LOTs section after returning to the tracker.
   const eightLotsSection = page
     .locator("#iframenextjs")
     .contentFrame()
@@ -269,6 +285,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
   await expect(eightLotsSection).toBeVisible({ timeout: UI_TIMEOUT });
   await eightLotsSection.click({ timeout: UI_TIMEOUT });
 
+  // Repeat the screen-width checks for the 8LOTs section.
   const eightLotsResults = await checkResponsiveViewports(
     page,
     trackerFrame,
@@ -279,6 +296,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
     { requireClose: true, requireTable: true },
   );
 
+  // Combine both sections into one report before checking the collected issues.
   const allResults = [...viewportResults, ...eightLotsResults];
   const reportPath = testInfo.outputPath("responsive-layout-report.json");
   await writeFile(reportPath, JSON.stringify(allResults, null, 2));
@@ -293,6 +311,7 @@ test("LOT Tracker is responsive for LOT 4ULA and the 8LOTs section", async ({
     .getByRole("button", { name: "Close" })
     .click();
 
+  // Fail with every detected issue so the report identifies all affected widths.
   expect(
     allResults.flatMap((result) =>
       result.issues.map((issue) => `${result.section} at ${result.width}px: ${issue}`),

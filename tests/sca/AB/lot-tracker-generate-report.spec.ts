@@ -9,6 +9,7 @@ const sellerTargets = [
   { name: "907mechanic", type: "seller", noLots: true },
 ] as const;
 
+// Sign in as Appraisal Boss and open the LOT Tracker report page.
 async function openReportPage(page: Page) {
   const username = process.env.QA_USERNAME;
   const password = process.env.QA_PASSWORD;
@@ -29,6 +30,7 @@ async function openReportPage(page: Page) {
   await page.getByRole("link", { name: "LOT Tracker" }).click();
 }
 
+// Choose Buyer or Seller and check that the dropdown shows the selected type.
 async function selectUserType(reportFrame: FrameLocator, userType: string) {
   const userTypeDropdown = reportFrame.getByRole("combobox").nth(0);
   await userTypeDropdown.click();
@@ -38,6 +40,7 @@ async function selectUserType(reportFrame: FrameLocator, userType: string) {
   await expect(userTypeDropdown).toContainText(userType);
 }
 
+// Search for an account and choose it from the matching suggestion group.
 async function selectAccount(
   reportFrame: FrameLocator,
   account: { name: string; type: "buyer" | "group" | "seller" },
@@ -71,6 +74,7 @@ async function selectAccount(
   await expect(accountDropdown).toContainText(account.name);
 }
 
+// Generate a report and check the download, filename, and nonempty file size.
 async function generateAndCheckReport(
   page: Page,
   reportFrame: FrameLocator,
@@ -98,6 +102,7 @@ async function generateAndCheckReport(
   expect(reportFile.size).toBeGreaterThan(0);
 }
 
+// Check the expected message for a seller that has no lots to report.
 async function generateAndCheckNoLotsToast(reportFrame: FrameLocator) {
   const generateButton = reportFrame.getByRole("button", {
     name: "Generate Report",
@@ -119,6 +124,7 @@ async function generateAndCheckNoLotsToast(reportFrame: FrameLocator) {
   ]);
 }
 
+// Check buyer and seller report downloads, including the seller with no lots.
 test("Generate Buyer and Seller reports one account at a time", async ({
   page,
 }) => {
@@ -128,6 +134,7 @@ test("Generate Buyer and Seller reports one account at a time", async ({
   // TEST PROCEDURE 1: Log in and open the LOT Tracker report page
   // ==================================================
   await openReportPage(page);
+  // The report controls are inside the embedded LOT Tracker page.
   const reportFrame = page.frameLocator("#iframenextjs");
 
   // ==================================================
