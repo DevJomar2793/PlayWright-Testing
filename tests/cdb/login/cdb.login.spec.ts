@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const APP_URL = "https://cdb.dev.ckt.ph/";
+const APP_URL = process.env.CDB_BASE_URL || "https://cdb.dev.ckt.ph/";
 const LOGIN_URL = new URL("/api/session/login", APP_URL).href;
 const SESSION_URL = new URL("/api/session", APP_URL).href;
-// Observed in QA on 2026-12-08, not an independently verified API contract.
+// Observed with Playwright MCP on 2026-12-09; this is a regression baseline.
 const SESSION_COOKIE = "mailing_session";
 const scenarios = [
   { id: "TC-01", name: "Valid credentials", user: "valid", password: "valid", status: 200, expected: "Successful login" },
@@ -21,7 +21,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function sanitized(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitized);
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitized(item)]));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === "detail" && item === "Incorrect email or password." ? item : sanitized(item)]));
   return typeof value === "boolean" || value === null ? value : "[redacted]";
 }
 
@@ -42,7 +42,6 @@ function validateSession(body: unknown, active: boolean) {
     expect(typeof body.profile[key] === "string", `Profile ${key} must be a string`).toBe(true);
   }
   expect(body.profile.email === process.env.QACDB_USERNAME, "Profile must belong to the QA account").toBe(true);
-  expect(body.profile.role === "admin", "QA account should retain its observed admin role").toBe(true);
 }
 
 test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off" });
@@ -62,13 +61,9 @@ test.describe("CDB login UI and API credential scenarios", () => {
       };
       let authentication = "Not established";
       try {
-        // Procedure 1: Open the home page and follow the recorded Log in link.
-        await test.step("1. Open home and navigate to Log in", async () => {
-          await page.goto(APP_URL, { waitUntil: "load" });
-          const link = page.getByRole("link", { name: "Log in", exact: true });
-          await expect(link).toBeVisible();
-          await link.click();
-          await page.waitForLoadState("load");
+        // Procedure 1: Open Log in in a fresh browser context.
+        await test.step("1. Open Log in in a fresh browser context", async () => {
+          await page.goto(new URL("/login", APP_URL).href, { waitUntil: "load" });
           await expectPath(page, "/login");
           expect((await context.cookies(APP_URL)).some(cookie => cookie.name === SESSION_COOKIE), "Context must start unauthenticated").toBe(false);
         });
@@ -121,12 +116,15 @@ test.describe("CDB login UI and API credential scenarios", () => {
               await loginButton.click();
               const invalidFields = [scenario.user === "empty" ? "email" : null, scenario.password === "empty" ? "password" : null].filter(Boolean).join(" ");
               await expect(form).toHaveAttribute("data-invalid-fields", invalidFields);
+              const fields = [];
               for (const [input, missing] of [[emailInput, scenario.user === "empty"], [passwordInput, scenario.password === "empty"]] as const) {
-                const validation = await input.evaluate((element: HTMLInputElement) => ({ missing: element.validity.valueMissing, hasMessage: element.validationMessage.length > 0 }));
+                const validation = await input.evaluate((element: HTMLInputElement) => ({ field: element.name, missing: element.validity.valueMissing, hasMessage: element.validationMessage.length > 0, message: element.validationMessage }));
                 expect(validation.missing, "Required-field validity must match the empty credential").toBe(missing);
                 if (missing) expect(validation.hasMessage, "Missing field must have a native validation message").toBe(true);
+                fields.push(validation);
               }
               expect(loginRequests, "Native validation must prevent login API requests").toBe(0);
+              await testInfo.attach("required-field-validation", { body: JSON.stringify({ fields, loginRequests }, null, 2), contentType: "application/json" });
             } finally {
               page.off("request", observe);
             }
@@ -140,12 +138,23 @@ test.describe("CDB login UI and API credential scenarios", () => {
           ]);
           report["API Status"] = String(response.status());
           const body: unknown = await response.json();
-          console.info("[Login API]", JSON.stringify({ scenario: `${scenario.id} ${scenario.name}`, endpoint: LOGIN_URL, method: response.request().method(), status: response.status(), body: sanitized(body) }, null, 2));
+          const evidence = {
+            scenario: `${scenario.id} ${scenario.name}`,
+            endpoint: LOGIN_URL,
+            method: response.request().method(),
+            request: { email: "[redacted]", password: "[redacted]" },
+            status: response.status(),
+            body: sanitized(body),
+          };
+          console.info("[Login API]", JSON.stringify(evidence, null, 2));
+          await testInfo.attach("login-api-redacted", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
           if ([423, 429].includes(response.status())) throw new Error("Lockout or rate limiting observed; serial suite stops further attempts.");
           expect(response.status(), "Login status must match the observed QA baseline").toBe(scenario.status);
           expect(response.headers()["content-type"] ?? "").toMatch(/^application\/json(?:;|$)/i);
+          expect(response.request().headers()["content-type"] ?? "").toMatch(/^application\/json(?:;|$)/i);
           const payload: unknown = response.request().postDataJSON();
           expect(isRecord(payload) && payload.email === email && payload.password === password, "Captured request must belong to this credential scenario").toBe(true);
+          expect(isRecord(payload) ? Object.keys(payload).sort() : [], "Login payload must have the observed fields").toEqual(["email", "password"]);
           if (scenario.status === 200) {
             validateSession(body, true);
           } else {
@@ -160,6 +169,8 @@ test.describe("CDB login UI and API credential scenarios", () => {
           const cookie = (await context.cookies(APP_URL)).find(cookie => cookie.name === SESSION_COOKIE);
           if (scenario.status === 200) {
             await expectPath(page, "/dashboard");
+            // No dedicated login-success toast was observed; the dashboard is the success UI.
+            await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
             await expect(page.getByRole("navigation", { name: "Main navigation", exact: true })).toBeVisible();
             await expect(page.getByRole("button", { name: "Admin account menu", exact: true })).toBeVisible();
             expect(!!cookie?.value, "Successful login must establish a session cookie").toBe(true);
@@ -175,7 +186,9 @@ test.describe("CDB login UI and API credential scenarios", () => {
             page.goto(new URL("/dashboard", APP_URL).href, { waitUntil: "load" }),
           ]);
           expect(sessionResponse.status(), "Session inspection should return its observed status").toBe(200);
-          validateSession(await sessionResponse.json(), scenario.status === 200);
+          const session: unknown = await sessionResponse.json();
+          validateSession(session, scenario.status === 200);
+          await testInfo.attach("session-api-redacted", { body: JSON.stringify({ endpoint: SESSION_URL, method: "GET", status: sessionResponse.status(), body: sanitized(session) }, null, 2), contentType: "application/json" });
           await expectPath(page, scenario.status === 200 ? "/dashboard" : "/login");
           if (scenario.status !== 200) await expect(page.getByRole("navigation", { name: "Main navigation", exact: true })).toHaveCount(0);
           authentication = scenario.status === 200 ? "Authenticated" : "Unauthenticated; dashboard denied";

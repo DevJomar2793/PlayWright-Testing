@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test:cdb-login": "playwright test --config=playwright.cdb-login.config.ts"
+  },
   "keywords": [],
   "type": "commonjs",
   "devDependencies": {

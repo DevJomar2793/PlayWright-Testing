@@ -1,0 +1,30 @@
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests/cdb",
+  testMatch: "cdb.landpage.web-mobile.spec.ts",
+  workers: 1,
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  outputDir: "test-results/cdb-ui-automation",
+  reporter: [
+    ["list"],
+    ["html", { outputFolder: "playwright-report/cdb-ui", open: "never" }],
+    ["json", { outputFile: "test-results/cdb-ui-summary.json" }],
+  ],
+  use: {
+    ...devices["Desktop Chrome"],
+    headless: true,
+    // Keep normal scrollbars so tablet checks match the inspected browser layout.
+    launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+    storageState: { cookies: [], origins: [] },
+    actionTimeout: 10_000,
+    navigationTimeout: 60_000,
+    trace: "retain-on-failure",
+    screenshot: "off",
+    video: "off",
+  },
+  projects: [{ name: "chromium" }],
+});

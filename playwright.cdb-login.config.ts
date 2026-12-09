@@ -1,0 +1,35 @@
+import { defineConfig, devices } from "@playwright/test";
+import * as dotenv from "dotenv";
+import { resolve } from "node:path";
+
+// Environment variables take precedence over the ignored local .env file.
+dotenv.config({ path: resolve(__dirname, ".env"), quiet: true });
+
+export default defineConfig({
+  testDir: "./tests/cdb/login",
+  testMatch: "cdb.login.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
+  outputDir: "test-results/cdb-login",
+  reporter: [
+    // Redact credential values before the other reporters receive step details.
+    ["./scripts/cdb-login-redactor.ts"],
+    ["list"],
+    ["html", { outputFolder: "artifacts/cdb-login-report", open: "never" }],
+    ["json", { outputFile: "artifacts/cdb-login-results.json" }],
+  ],
+  use: {
+    ...devices["Desktop Chrome"],
+    headless: true,
+    actionTimeout: 15_000,
+    navigationTimeout: 60_000,
+    trace: "off",
+    video: "off",
+    screenshot: "off",
+  },
+  projects: [{ name: "chromium" }],
+});
