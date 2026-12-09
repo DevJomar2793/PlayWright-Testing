@@ -201,146 +201,160 @@ test("attendee search, tradeshow dropdown, and combined filters return matching 
   page,
 }) => {
   // Procedure 1: Sign in, open Attendees, and load the verified GET data.
-  await signIn(page);
-  await page.getByRole("link", { name: "Attendees", exact: true }).click();
-  await expect(
-    page.getByText(/Showing \d+.* of \d+ attendees/),
-  ).toBeVisible();
+  const { attendees, search, tradeshowFilter, table, pageSize, parsedBody } = await test.step("1. Sign in and validate GET data", async () => {
+    await signIn(page);
+    await page.getByRole("link", { name: "Attendees", exact: true }).click();
+    await expect(
+      page.getByText(/Showing \d+.* of \d+ attendees/),
+    ).toBeVisible();
 
-  const apiResponse = await page.context().request.get(CONTACTS_API_URL);
-  expect(apiResponse.url()).toBe(CONTACTS_API_URL);
-  expect(apiResponse.status()).toBe(200);
-  expect(apiResponse.headers()["content-type"] ?? "").toMatch(
-    /^application\/json(?:;|$)/i,
-  );
-
-  const parsedBody: unknown = await apiResponse.json();
-  const validResponse = isContactsResponse(parsedBody);
-  expect(validResponse, "GET /api/contacts should return its observed schema").toBe(
-    true,
-  );
-  if (!validResponse) {
-    throw new Error("GET /api/contacts returned an unexpected response shape.");
-  }
-
-  const attendees = parsedBody.contacts;
-  const search = page.getByRole("textbox", { name: "Search attendees" });
-  const tradeshowFilter = page.getByRole("combobox", {
-    name: "Filter by tradeshow",
-  });
-  const table = page
-    .getByRole("region", { name: "Attendee database" })
-    .getByRole("table")
-    .first();
-  const tableRows = table.locator("tbody tr");
-  const pageSize = await table.locator('tbody a[href^="mailto:"]').count();
-
-  await expect(search).toBeVisible();
-  await expect(tradeshowFilter).toBeVisible();
-  await expect(tradeshowFilter).toBeEnabled();
-  expect(pageSize).toBeGreaterThan(0);
-
-  console.info(
-    "Search test data:",
-    JSON.stringify({
-      method: "GET",
-      url: new URL(apiResponse.url()).pathname,
-      status: apiResponse.status(),
-      attendeeCount: attendees.length,
-      tradeshowOptionCount: parsedBody.tradeshows.length,
-    }),
-  );
-
-  // Procedure 2: Verify the native dropdown's options and default selection.
-  const dropdownOptions = await tradeshowFilter
-    .locator("option")
-    .evaluateAll((options) =>
-      options.map((option) => ({
-        label: option.textContent?.trim() ?? "",
-        value: (option as HTMLOptionElement).value,
-      })),
+    const apiResponse = await page.context().request.get(CONTACTS_API_URL);
+    expect(apiResponse.url()).toBe(CONTACTS_API_URL);
+    expect(apiResponse.status()).toBe(200);
+    expect(apiResponse.headers()["content-type"] ?? "").toMatch(
+      /^application\/json(?:;|$)/i,
     );
-  expect(dropdownOptions).toEqual([
-    { label: "All tradeshows", value: "" },
-    ...parsedBody.tradeshows.map((tradeshow) => ({
-      label: tradeshow,
-      value: tradeshow,
-    })),
-  ]);
-  await expect(tradeshowFilter).toHaveValue("");
-  await expectResults(page, table, attendees, pageSize);
 
-  const tradeShow = parsedBody.tradeshows.find(
-    (option) => option === "ARA",
-  );
-  expect(tradeShow).toBeDefined();
-  if (!tradeShow) {
-    throw new Error("The recorded workflow's ARA tradeshow option is unavailable.");
-  }
+    const parsedBody: unknown = await apiResponse.json();
+    const validResponse = isContactsResponse(parsedBody);
+    expect(validResponse, "GET /api/contacts should return its observed schema").toBe(
+      true,
+    );
+    if (!validResponse) {
+      throw new Error("GET /api/contacts returned an unexpected response shape.");
+    }
 
+    const attendees = parsedBody.contacts;
+    const search = page.getByRole("textbox", { name: "Search attendees" });
+    const tradeshowFilter = page.getByRole("combobox", {
+      name: "Filter by tradeshow",
+    });
+    const table = page
+      .getByRole("region", { name: "Attendee database" })
+      .getByRole("table")
+      .first();
+    const tableRows = table.locator("tbody tr");
+    const pageSize = await table.locator('tbody a[href^="mailto:"]').count();
+
+    await expect(search).toBeVisible();
+    await expect(tradeshowFilter).toBeVisible();
+    await expect(tradeshowFilter).toBeEnabled();
+    expect(pageSize).toBeGreaterThan(0);
+
+    console.info(
+      "Search test data:",
+      JSON.stringify({
+        method: "GET",
+        url: new URL(apiResponse.url()).pathname,
+        status: apiResponse.status(),
+        attendeeCount: attendees.length,
+        tradeshowOptionCount: parsedBody.tradeshows.length,
+      }),
+    );
+    return { attendees, search, tradeshowFilter, table, pageSize, parsedBody };
+  });
+  // Procedure 2: Verify the native dropdown's options and default selection.
+  const { tradeShow } = await test.step("2. Verify dropdown options and defaults", async () => {
+    const dropdownOptions = await tradeshowFilter
+      .locator("option")
+      .evaluateAll((options) =>
+        options.map((option) => ({
+          label: option.textContent?.trim() ?? "",
+          value: (option as HTMLOptionElement).value,
+        })),
+      );
+    expect(dropdownOptions).toEqual([
+      { label: "All tradeshows", value: "" },
+      ...parsedBody.tradeshows.map((tradeshow) => ({
+        label: tradeshow,
+        value: tradeshow,
+      })),
+    ]);
+    await expect(tradeshowFilter).toHaveValue("");
+    await expectResults(page, table, attendees, pageSize);
+
+    const tradeShow = parsedBody.tradeshows.find(
+      (option) => option === "ARA",
+    );
+    expect(tradeShow).toBeDefined();
+    if (!tradeShow) {
+      throw new Error("The recorded workflow's ARA tradeshow option is unavailable.");
+    }
+    return { tradeShow };
+  });
   // Procedure 3: Search for the existing Maria record and support Enter.
-  const validSearch = "maria";
-  const validSearchResults = expectedResults(attendees, validSearch, "");
-  expect(validSearchResults.length).toBeGreaterThan(0);
-  await search.fill(validSearch);
-  await expectResults(page, table, validSearchResults, pageSize);
-  await search.press("Enter");
-  await expectResults(page, table, validSearchResults, pageSize);
-
+  const { validSearch } = await test.step("3. Verify valid search and Enter", async () => {
+    const validSearch = "maria";
+    const validSearchResults = expectedResults(attendees, validSearch, "");
+    expect(validSearchResults.length).toBeGreaterThan(0);
+    await search.fill(validSearch);
+    await expectResults(page, table, validSearchResults, pageSize);
+    await search.press("Enter");
+    await expectResults(page, table, validSearchResults, pageSize);
+    return { validSearch };
+  });
   // Procedure 4: Validate partial and whitespace-padded searches.
-  const partialSearch = validSearch.slice(0, 3);
-  await search.fill(partialSearch);
-  await expectResults(
-    page,
-    table,
-    expectedResults(attendees, partialSearch, ""),
-    pageSize,
-  );
-  const paddedSearch = `  ${validSearch}  `;
-  await search.fill(paddedSearch);
-  await expectResults(
-    page,
-    table,
-    expectedResults(attendees, paddedSearch, ""),
-    pageSize,
-  );
-
-  // Procedure 5: Combine the search with the tradeshow filter.
-  await search.fill(validSearch);
-  await tradeshowFilter.selectOption(tradeShow);
-  await expect(tradeshowFilter).toHaveValue(tradeShow);
-  const combinedResults = expectedResults(
-    attendees,
-    validSearch,
-    tradeShow,
-  );
-  await expectResults(page, table, combinedResults, pageSize);
-
-  // Procedure 6: Open a tradeshow-filtered URL and check the selected option and results.
-  const filteredUrl = new URL("/contacts", APP_URL);
-  filteredUrl.searchParams.set("tradeshow", tradeShow);
-  await page.goto(filteredUrl.toString(), { waitUntil: "domcontentloaded" });
-  await expect(
-    page.getByText(/Showing \d+.* of \d+ attendees/),
-  ).toBeVisible();
-  await expect(tradeshowFilter).toHaveValue(tradeShow);
-  await expect(search).toHaveValue("");
-  const tradeShowResults = expectedResults(attendees, "", tradeShow);
-  await expectResults(page, table, tradeShowResults, pageSize);
-
-  // Procedure 7: Reject special and nonexistent searches without stale rows.
-  for (const invalidSearch of ["@@@###", "no-attendee-match-92831"]) {
-    await search.fill(invalidSearch);
+  await test.step("4. Verify partial and padded searches", async () => {
+    const partialSearch = validSearch.slice(0, 3);
+    await search.fill(partialSearch);
     await expectResults(
       page,
       table,
-      expectedResults(attendees, invalidSearch, tradeShow),
+      expectedResults(attendees, partialSearch, ""),
       pageSize,
     );
-  }
-
+    const paddedSearch = `  ${validSearch}  `;
+    await search.fill(paddedSearch);
+    await expectResults(
+      page,
+      table,
+      expectedResults(attendees, paddedSearch, ""),
+      pageSize,
+    );
+  });
+  // Procedure 5: Combine the search with the tradeshow filter.
+  await test.step("5. Verify combined filters", async () => {
+    await search.fill(validSearch);
+    await tradeshowFilter.selectOption(tradeShow);
+    await expect(tradeshowFilter).toHaveValue(tradeShow);
+    const combinedResults = expectedResults(
+      attendees,
+      validSearch,
+      tradeShow,
+    );
+    await expectResults(page, table, combinedResults, pageSize);
+  });
+  // Procedure 6: Open a tradeshow-filtered URL and check the selected option and results.
+  const { tradeShowResults } = await test.step("6. Verify filtered URL", async () => {
+    const filteredUrl = new URL("/contacts", APP_URL);
+    filteredUrl.searchParams.set("tradeshow", tradeShow);
+    await page.goto(filteredUrl.toString(), { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByText(/Showing \d+.* of \d+ attendees/),
+    ).toBeVisible();
+    await expect(tradeshowFilter).toHaveValue(tradeShow);
+    await expect(search).toHaveValue("");
+    const tradeShowResults = expectedResults(attendees, "", tradeShow);
+    await expectResults(page, table, tradeShowResults, pageSize);
+    return { tradeShowResults };
+  });
+  // Procedure 7: Reject special and nonexistent searches without stale rows.
+  await test.step("7. Verify no-match searches", async () => {
+    for (const invalidSearch of ["@@@###", "no-attendee-match-92831"]) {
+      await search.fill(invalidSearch);
+      await expectResults(
+        page,
+        table,
+        expectedResults(attendees, invalidSearch, tradeShow),
+        pageSize,
+      );
+    }
+  });
   // Procedure 8: Clearing search keeps the active tradeshow filter.
-  await search.fill("");
-  await expect(tradeshowFilter).toHaveValue(tradeShow);
-  await expectResults(page, table, tradeShowResults, pageSize);
+  await test.step("8. Verify clearing preserves filter", async () => {
+    await search.fill("");
+    await expect(tradeshowFilter).toHaveValue(tradeShow);
+    await expectResults(page, table, tradeShowResults, pageSize);
+  });
+
 });
