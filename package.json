@@ -7,7 +7,8 @@
     "test": "playwright test --config=playwright-config/playwright.config.ts",
     "test:cdb-login": "playwright test --config=playwright-config/playwright.cdb-login.config.ts",
     "test:cdb-ui": "playwright test --config=playwright-config/playwright.cdb-ui.config.ts",
-    "test:cdb-login-ui": "playwright test --config=playwright-config/playwright.cdb-login-ui.config.ts"
+    "test:cdb-login-ui": "playwright test --config=playwright-config/playwright.cdb-login-ui.config.ts",
+    "test:cdb-attendees-get": "playwright test --config=playwright-config/playwright.cdb-attendees-get.config.ts"
   },
   "keywords": [],
   "type": "commonjs",
