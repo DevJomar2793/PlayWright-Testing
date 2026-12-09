@@ -14,8 +14,8 @@ const VIEWPORTS = [
   { name: "mobile-430", width: 430, height: 932 },
 ] as const;
 
-// The sign-in flow includes form values in its URL; avoid saving them in traces.
-test.use({ trace: "off" });
+// Keep credentials and authenticated traffic out of traces.
+test.use({ trace: "off", video: "off", storageState: { cookies: [], origins: [] } });
 
 // Sign in with the QA account and wait for authenticated navigation to appear.
 async function signIn(page: Page) {
@@ -60,6 +60,8 @@ test.afterEach(async ({ page }, testInfo) => {
 });
 
 for (const viewport of VIEWPORTS) {
+  test.describe(viewport.name, () => {
+    test.use({ isMobile: viewport.width < 768, hasTouch: viewport.width <= 1024 });
   // Check the attendee table, navigation, and add dialog without saving a record.
   test(`CDB attendee directory is usable at ${viewport.name}`, async ({
     page,
@@ -89,151 +91,162 @@ for (const viewport of VIEWPORTS) {
     });
 
     // Procedure 1: Wait for the attendee directory and its data to load.
-    await expect(
-      page.getByRole("heading", { name: "Attendees", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Showing \d+.* of \d+ attendees/),
-    ).toBeVisible({ timeout: UI_TIMEOUT });
-    await expect(page.getByText("Total attendees", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "All attendees", exact: true }),
-    ).toBeVisible();
+    await test.step("1. Verify directory data", async () => {
+      await expect(
+        page.getByRole("heading", { name: "Attendees", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/Showing \d+.* of \d+ attendees/),
+      ).toBeVisible({ timeout: UI_TIMEOUT });
+      await expect(page.getByText("Total attendees", { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "All attendees", exact: true }),
+      ).toBeVisible();
+    });
 
     // Procedure 2: Check the directory controls and table content.
-    await expect(
-      page.getByPlaceholder(/Search names, email, location, tradeshow/i),
-    ).toBeVisible();
-    const tradeshowFilter = page.getByRole("combobox", {
-      name: "Filter by tradeshow",
-    });
-    await expect(tradeshowFilter).toBeVisible();
+    const { table } = await test.step("2. Verify controls and table", async () => {
+      await expect(
+        page.getByPlaceholder(/Search names, email, location, tradeshow/i),
+      ).toBeVisible();
+      const tradeshowFilter = page.getByRole("combobox", {
+        name: "Filter by tradeshow",
+      });
+      await expect(tradeshowFilter).toBeVisible();
 
-    const table = database.locator("table").first();
-    await expect(table.getByRole("columnheader", { name: "First name" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Last name" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Email" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Actions" })).toBeVisible();
-    const firstAttendeeRow = table.locator("tbody tr").first();
-    await expect(firstAttendeeRow).toBeVisible();
-    await expect(firstAttendeeRow.getByRole("button").first()).toBeVisible();
+      const table = database.locator("table").first();
+      await expect(table.getByRole("columnheader", { name: "First name" })).toBeVisible();
+      await expect(table.getByRole("columnheader", { name: "Last name" })).toBeVisible();
+      await expect(table.getByRole("columnheader", { name: "Email" })).toBeVisible();
+      await expect(table.getByRole("columnheader", { name: "Actions" })).toBeVisible();
+      const firstAttendeeRow = table.locator("tbody tr").first();
+      await expect(firstAttendeeRow).toBeVisible();
+      await expect(firstAttendeeRow.getByRole("button").first()).toBeVisible();
+      return { table };
+    });
 
     // Procedure 3: Confirm the table can scroll without widening the page.
-    const pageWidths = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      document: document.documentElement.scrollWidth,
-      body: document.body.scrollWidth,
-    }));
-    expect(pageWidths.document).toBeLessThanOrEqual(pageWidths.viewport);
-    expect(pageWidths.body).toBeLessThanOrEqual(pageWidths.viewport);
+    await test.step("3. Check page bounds and table scrolling", async () => {
+      const pageWidths = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+      }));
+      expect(pageWidths.document).toBeLessThanOrEqual(pageWidths.viewport);
+      expect(pageWidths.body).toBeLessThanOrEqual(pageWidths.viewport);
 
-    const tableScroll = await table.evaluate((element) => {
-      const scroller = element.parentElement;
-      if (!scroller) {
-        throw new Error("The attendee table has no scroll container.");
+      const tableScroll = await table.evaluate((element) => {
+        const scroller = element.parentElement;
+        if (!scroller) {
+          throw new Error("The attendee table has no scroll container.");
+        }
+
+        return {
+          clientWidth: scroller.clientWidth,
+          scrollWidth: scroller.scrollWidth,
+          overflowX: getComputedStyle(scroller).overflowX,
+        };
+      });
+      if (tableScroll.scrollWidth > tableScroll.clientWidth) {
+        expect(tableScroll.overflowX).toMatch(/auto|scroll/);
       }
 
-      return {
-        clientWidth: scroller.clientWidth,
-        scrollWidth: scroller.scrollWidth,
-        overflowX: getComputedStyle(scroller).overflowX,
-      };
+      // Check the main content width and the sidebar's position at this screen size.
+      const [mainBox, sidebarBox] = await Promise.all([
+        main.boundingBox(),
+        sidebar.boundingBox(),
+      ]);
+      expect(mainBox, "Main content should have a bounding box").not.toBeNull();
+      expect(sidebarBox, "Navigation sidebar should have a bounding box").not.toBeNull();
+      if (!mainBox || !sidebarBox) {
+        throw new Error("A visible page region has no bounding box.");
+      }
+      expect(mainBox.x).toBeGreaterThanOrEqual(0);
+      expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(viewport.width + 1);
+      if (viewport.width < 768) {
+        expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(1);
+        expect(mainBox.x).toBe(0);
+      } else {
+        expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(
+          mainBox.x + 1,
+        );
+      }
     });
-    if (tableScroll.scrollWidth > tableScroll.clientWidth) {
-      expect(tableScroll.overflowX).toMatch(/auto|scroll/);
-    }
-
-    // Check the main content width and the sidebar's position at this screen size.
-    const [mainBox, sidebarBox] = await Promise.all([
-      main.boundingBox(),
-      sidebar.boundingBox(),
-    ]);
-    expect(mainBox, "Main content should have a bounding box").not.toBeNull();
-    expect(sidebarBox, "Navigation sidebar should have a bounding box").not.toBeNull();
-    if (!mainBox || !sidebarBox) {
-      throw new Error("A visible page region has no bounding box.");
-    }
-    expect(mainBox.x).toBeGreaterThanOrEqual(0);
-    expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(viewport.width + 1);
-    if (viewport.width < 768) {
-      expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(1);
-      expect(mainBox.x).toBe(0);
-    } else {
-      expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(
-        mainBox.x + 1,
-      );
-    }
 
     // Procedure 4: Verify the add-attendee dialog fits and remains scrollable.
-    await page.screenshot({
-      path: testInfo.outputPath(`attendees-${viewport.name}.png`),
-      fullPage: true,
+    await test.step("4. Check add-attendee dialog", async () => {
+      await page.screenshot({
+        path: testInfo.outputPath(`attendees-${viewport.name}.png`),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Add attendee", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Add attendee" });
+      await expect(dialog).toBeVisible();
+
+      for (const field of [
+        "First name",
+        "Last name",
+        "Email",
+        "Company",
+        "City",
+        "State",
+        "Country",
+      ]) {
+        await expect(dialog.getByLabel(field)).toBeVisible();
+      }
+
+      const dialogBox = await dialog.boundingBox();
+      expect(dialogBox, "Add attendee dialog should have a bounding box").not.toBeNull();
+      if (!dialogBox) {
+        throw new Error("The visible add-attendee dialog has no bounding box.");
+      }
+      expect(dialogBox.x).toBeGreaterThanOrEqual(0);
+      expect(dialogBox.y).toBeGreaterThanOrEqual(0);
+      expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(
+        viewport.width + 1,
+      );
+      expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(
+        viewport.height + 1,
+      );
+
+      // A dialog taller than its visible area must allow vertical scrolling.
+      const dialogScroll = await dialog.evaluate((element) => ({
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        overflowY: getComputedStyle(element).overflowY,
+      }));
+      if (dialogScroll.scrollHeight > dialogScroll.clientHeight) {
+        expect(dialogScroll.overflowY).toMatch(/auto|scroll/);
+      }
+
+      const submitButton = dialog.getByRole("button", {
+        name: "Add attendee",
+        exact: true,
+      });
+      // Scroll to the submit button and check that it can be reached in the viewport.
+      await submitButton.scrollIntoViewIfNeeded();
+      const submitBox = await submitButton.boundingBox();
+      expect(submitBox, "Add attendee button should have a bounding box").not.toBeNull();
+      if (!submitBox) {
+        throw new Error("The add-attendee button has no bounding box.");
+      }
+      expect(submitBox.x).toBeGreaterThanOrEqual(0);
+      expect(submitBox.y).toBeGreaterThanOrEqual(0);
+      expect(submitBox.x + submitBox.width).toBeLessThanOrEqual(
+        viewport.width + 1,
+      );
+      expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(
+        viewport.height + 1,
+      );
+
+      await page.screenshot({
+        path: testInfo.outputPath(`attendees-dialog-${viewport.name}.png`),
+        fullPage: true,
+      });
+      // Close the dialog without submitting or creating an attendee.
+      await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
     });
-    await page.getByRole("button", { name: "Add attendee", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Add attendee" });
-    await expect(dialog).toBeVisible();
 
-    for (const field of [
-      "First name",
-      "Last name",
-      "Email",
-      "Company",
-      "City",
-      "State",
-      "Country",
-    ]) {
-      await expect(dialog.getByLabel(field)).toBeVisible();
-    }
-
-    const dialogBox = await dialog.boundingBox();
-    expect(dialogBox, "Add attendee dialog should have a bounding box").not.toBeNull();
-    if (!dialogBox) {
-      throw new Error("The visible add-attendee dialog has no bounding box.");
-    }
-    expect(dialogBox.x).toBeGreaterThanOrEqual(0);
-    expect(dialogBox.y).toBeGreaterThanOrEqual(0);
-    expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(
-      viewport.width + 1,
-    );
-    expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(
-      viewport.height + 1,
-    );
-
-    // A dialog taller than its visible area must allow vertical scrolling.
-    const dialogScroll = await dialog.evaluate((element) => ({
-      clientHeight: element.clientHeight,
-      scrollHeight: element.scrollHeight,
-      overflowY: getComputedStyle(element).overflowY,
-    }));
-    if (dialogScroll.scrollHeight > dialogScroll.clientHeight) {
-      expect(dialogScroll.overflowY).toMatch(/auto|scroll/);
-    }
-
-    const submitButton = dialog.getByRole("button", {
-      name: "Add attendee",
-      exact: true,
-    });
-    // Scroll to the submit button and check that it can be reached in the viewport.
-    await submitButton.scrollIntoViewIfNeeded();
-    const submitBox = await submitButton.boundingBox();
-    expect(submitBox, "Add attendee button should have a bounding box").not.toBeNull();
-    if (!submitBox) {
-      throw new Error("The add-attendee button has no bounding box.");
-    }
-    expect(submitBox.x).toBeGreaterThanOrEqual(0);
-    expect(submitBox.y).toBeGreaterThanOrEqual(0);
-    expect(submitBox.x + submitBox.width).toBeLessThanOrEqual(
-      viewport.width + 1,
-    );
-    expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(
-      viewport.height + 1,
-    );
-
-    await page.screenshot({
-      path: testInfo.outputPath(`attendees-dialog-${viewport.name}.png`),
-      fullPage: true,
-    });
-    // Close the dialog without submitting or creating an attendee.
-    await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
+  });
   });
 }

@@ -7,7 +7,8 @@ export default class CredentialRedactor implements Reporter {
     process.env.QACDB_PASSWORD,
     process.env.QACDB_WRONG_USERNAME,
     process.env.QACDB_WRONG_PASSWORD,
-  ].filter((value): value is string => !!value);
+  ].filter((value): value is string => !!value)
+    .flatMap(value => [value, encodeURIComponent(value), new URLSearchParams({ value }).toString().slice(6)]);
 
   private redact(value: string): string {
     for (const credential of this.credentials) value = value.split(credential).join("[redacted]");
