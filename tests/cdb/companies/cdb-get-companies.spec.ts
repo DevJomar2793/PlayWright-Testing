@@ -5,7 +5,8 @@ const COMPANIES_API_URL = new URL("/api/companies", APP_URL);
 const UI_TIMEOUT = 15000;
 
 type CompaniesResponse = {
-  companies: { name: string; attendees: number }[];
+  companies: { id: string; name: string; attendees: number; logo_filename: string | null; logo_url: string | null }[];
+  total: number;
   attendees: number;
   unassigned: number;
 };
@@ -42,8 +43,18 @@ function validateBody(body: unknown): asserts body is CompaniesResponse {
   }
   expectCount(body.attendees, "Linked attendees");
   expectCount(body.unassigned, "Unassigned attendees");
+  expectCount(body.total, "Total companies");
+  expect(body.total, "Total must match the returned companies").toBe(body.companies.length);
+  expect(typeof body.source, "Data source must be a string").toBe("string");
+  const ids = new Set<string>();
   for (const company of body.companies) {
     if (!isRecord(company)) throw new Error("Each company must be an object.");
+    expect(typeof company.id === "string" && company.id.length > 0, "Company ID must be a nonempty string").toBe(true);
+    expect(ids.has(company.id as string), "Company IDs must not be duplicated").toBe(false);
+    ids.add(company.id as string);
+    for (const key of ["logo_filename", "logo_url"]) {
+      expect(company[key] === null || typeof company[key] === "string", key + " must be null or a string").toBe(true);
+    }
     expect(
       typeof company.name === "string" && company.name.trim().length > 0,
       "Each company must have a nonempty name",
@@ -52,6 +63,7 @@ function validateBody(body: unknown): asserts body is CompaniesResponse {
   }
 }
 
+test.describe("Companies GET API and UI consistency", () => {
 test("validate the Companies GET response and recorded directory workflow", async ({
   page,
 }) => {
@@ -88,13 +100,13 @@ test("validate the Companies GET response and recorded directory workflow", asyn
         const url = new URL(response.url());
         return response.request().method() === "GET" &&
           url.origin === COMPANIES_API_URL.origin &&
-          url.pathname === COMPANIES_API_URL.pathname;
-      }, { timeout: UI_TIMEOUT });
+          url.pathname === COMPANIES_API_URL.pathname &&
+          url.searchParams.get("q") === "" && [...url.searchParams].length === 1;
+      }, { timeout: UI_TIMEOUT }).then(async response => ({ response, body: await response.json() as unknown }));
       await page.getByRole("navigation", { name: "Main navigation", exact: true })
         .getByRole("link", { name: "Companies", exact: true }).click();
-      const response = await responsePromise;
+      const { response, body } = await responsePromise;
       const url = new URL(response.url());
-      const body: unknown = await response.json().catch(() => null);
       console.log("[Companies GET]", JSON.stringify({
         method: response.request().method(),
         endpoint: `${url.origin}${url.pathname}`,
@@ -114,7 +126,15 @@ test("validate the Companies GET response and recorded directory workflow", asyn
         await expect(directory.getByRole("alert")).toHaveText(message);
       }
       expect(response.status(), "Companies GET should succeed").toBe(200);
+      expect(response.headers()["content-type"] ?? "", "Response must be JSON").toMatch(/^application\/json(?:;|$)/i);
       validateBody(body);
+      await test.info().attach("sanitized-companies-get", {
+        body: JSON.stringify({ scenario: test.info().title, method: response.request().method(),
+          endpoint: url.pathname, query: [...url.searchParams], status: response.status(),
+          contentType: response.headers()["content-type"], response: redact(body),
+          counts: { total: body.total, linkedAttendees: body.attendees, unassigned: body.unassigned },
+          responseValidation: "PASS" }, null, 2), contentType: "application/json",
+      });
       await expect(directory).toBeVisible();
       await expect(directory.getByRole("status")).toBeHidden({ timeout: UI_TIMEOUT });
       await expect(directory.getByRole("alert")).toHaveCount(0);
@@ -154,6 +174,12 @@ test("validate the Companies GET response and recorded directory workflow", asyn
         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 9);
       const cards = directory.getByRole("article");
       await expect(cards).toHaveCount(visibleCompanies.length);
+      if (visibleCompanies.length > 0) {
+        const summary = directory.getByText(/Showing\s+\d+\s*[–-]\s*\d+\s+of\s+\d+\s+companies/);
+        await expect(summary).toBeVisible();
+        const range = ((await summary.innerText()).match(/\d+/g) ?? []).map(Number);
+        expect(range, "Pagination must reflect the first page and API total").toEqual([1, visibleCompanies.length, data.total]);
+      }
       if (visibleCompanies.length === 0) {
         await expect(directory.getByRole("heading", { name: "No companies yet", exact: true })).toBeVisible();
       } else {
@@ -172,5 +198,19 @@ test("validate the Companies GET response and recorded directory workflow", asyn
   } catch (error) {
     console.log("[Companies GET] Validation result: FAIL");
     throw error;
+  }
+});
+});
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus || page.isClosed()) return;
+  const url = new URL(page.url());
+  if (url.origin !== new URL(APP_URL).origin || url.pathname !== "/companies") return;
+  try {
+    await testInfo.attach("failure-screenshot", {
+      body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png",
+    });
+  } catch {
+    console.log("Failure screenshot unavailable; preserving the original test failure.");
   }
 });

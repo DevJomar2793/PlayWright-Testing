@@ -5,7 +5,8 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 const APP_URL = "https://cdb.dev.ckt.ph/";
 // Verified from the company form and its shared /api client prefix.
 const COMPANIES_API_URL = new URL("/api/companies", APP_URL).href;
-const COMPANY_NAME = "CKT Testing Company (Playwright-1)";
+// Keep the original fixture unless a different QA name is explicitly supplied.
+const COMPANY_NAME = process.env.QA_COMPANY_NAME || "CKT Testing Company (Playwright-1)";
 const LOGO_NAME = "Dynamic CKT Tech Logo.png";
 const LOGO_PATH = resolve(__dirname, "../../test-images", LOGO_NAME);
 const UI_TIMEOUT = 15000;
@@ -70,7 +71,7 @@ function redact(value: unknown): unknown {
   return value === null || value === undefined ? value : "[redacted]";
 }
 
-// Upload the Dynamic CKT logo, select it, and submit the company.
+// Reuse the shared Dynamic CKT logo, uploading it only if missing, then submit the company.
 test("add a company with the Dynamic CKT logo and validate its creation POST", async ({
   page,
 }) => {
@@ -90,15 +91,42 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
   const addCompany = page
     .getByRole("main")
     .getByRole("button", { name: "Add company", exact: true });
+  let uploadedLogoPath = process.env.QA_COMPANY_LOGO_PATH || "";
 
-  // Procedure 2: Upload the image before checking whether the company exists.
-  await test.step("2. Upload the Dynamic CKT logo in Media Library", async () => {
-    accessSync(LOGO_PATH, constants.R_OK);
+  // Procedure 2: Prepare a shared logo without uploading another copy unnecessarily.
+  await test.step("2. Reuse the Dynamic CKT logo or upload it if missing", async () => {
+    const mediaLoaded = page.waitForResponse(response =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).origin === new URL(APP_URL).origin &&
+      new URL(response.url()).pathname === "/api/media"
+    ).then(async response => {
+      const error = await response.finished();
+      if (error) throw new Error("Media Library did not finish loading.");
+    });
     await page.getByRole("link", { name: "Media Library" }).click();
+    await mediaLoaded;
     const uploadButton = page.getByRole("button", {
       name: "Upload Images",
       exact: true,
     });
+    await expect(uploadButton).toBeVisible();
+    const uploadedImages = page.getByRole("img", { name: LOGO_NAME, exact: true });
+    if (uploadedLogoPath) {
+      // Resume a completed upload without creating another media record.
+      if (!/^\/api\/media\/files\/[a-f0-9]+\.png$/.test(uploadedLogoPath)) throw new Error("Invalid retained logo path.");
+      await expect.poll(async () => uploadedImages.evaluateAll(images => images.map(image => new URL((image as HTMLImageElement).src).pathname)))
+        .toContain(uploadedLogoPath);
+      return;
+    }
+    if (await uploadedImages.count() > 0) {
+      // A logo is shared media: several companies can use this same asset.
+      const reusableLogo = uploadedImages.first();
+      await expectLoadedLogo(reusableLogo);
+      uploadedLogoPath = await reusableLogo.evaluate(image => new URL((image as HTMLImageElement).src).pathname);
+      return;
+    }
+    accessSync(LOGO_PATH, constants.R_OK);
+    const previousSources = new Set(await uploadedImages.evaluateAll(images => images.map(image => new URL((image as HTMLImageElement).src).pathname)));
     // Intercept the chooser before clicking so the system file dialog stays closed.
     const [fileChooser] = await Promise.all([
       page.waitForEvent("filechooser", { timeout: UI_TIMEOUT }),
@@ -113,13 +141,31 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
       uploadButton,
       "Uploading should finish before leaving the library",
     ).toBeEnabled({ timeout: UI_TIMEOUT });
+    let newSources: string[] = [];
+    await expect.poll(async () => {
+      const sources = await uploadedImages.evaluateAll(images => images.map(image => new URL((image as HTMLImageElement).src).pathname));
+      newSources = sources.filter(source => !previousSources.has(source));
+      return newSources.length;
+    }, { message: "Exactly one newly uploaded logo must be identified" }).toBe(1);
+    uploadedLogoPath = newSources[0];
   });
 
-  // Procedure 3: Skip only company creation after the image has been uploaded.
+  // Procedure 3: Skip company creation when the requested company already exists.
   await test.step("3. Check whether the company already exists", async () => {
+    // Read duplicate-check metadata from the existing navigation request.
+    const directoryDataPromise = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET" &&
+        url.origin === new URL(APP_URL).origin && url.pathname === "/api/companies" &&
+        url.searchParams.get("q") === "";
+    }).then(response => response.json());
     await navigation
       .getByRole("link", { name: "Companies", exact: true })
       .click();
+    const directoryData: unknown = await directoryDataPromise;
+    if (!isRecord(directoryData) || !Array.isArray(directoryData.companies)) {
+      throw new Error("Cannot safely check for an existing company from the directory data.");
+    }
     await expect(addCompany).toBeEnabled({ timeout: UI_TIMEOUT });
     await expect(directory.getByRole("status")).toBeHidden({
       timeout: UI_TIMEOUT,
@@ -131,15 +177,15 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
     await search.fill(COMPANY_NAME);
     await expect(search).toHaveValue(COMPANY_NAME);
     // Use the form's case-insensitive name comparison to detect existing records.
-    const names = await directory
-      .getByRole("article")
-      .getByRole("heading", { level: 3 })
-      .allTextContents();
+    const names = directoryData.companies.map(company => {
+      if (!isRecord(company) || typeof company.name !== "string") throw new Error("Company name unavailable for duplicate detection.");
+      return company.name;
+    });
     const normalize = (name: string) =>
       name.trim().replace(/\s+/g, " ").toLowerCase();
     test.skip(
       names.some((name) => normalize(name) === normalize(COMPANY_NAME)),
-      "Logo upload completed. CKT Testing Company already exists; skip company creation to avoid a duplicate.",
+      "The requested company already exists; skip company creation to avoid a duplicate. The shared logo remains reusable.",
     );
   });
 
@@ -165,8 +211,8 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
     await expect(nameInput).toHaveValue(COMPANY_NAME);
   });
 
-  // Procedure 5: Choose the uploaded Dynamic CKT logo and verify its form preview.
-  await test.step("5. Select the uploaded Dynamic CKT company logo", async () => {
+  // Procedure 5: Choose the prepared shared asset and verify its form preview.
+  await test.step("5. Select the shared Dynamic CKT company logo", async () => {
     await dialog
       .getByRole("button", { name: "Media Library", exact: true })
       .click();
@@ -178,7 +224,8 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
     const useLogo = picker.getByRole("button", {
       name: `Use ${LOGO_NAME}`,
       exact: true,
-    });
+    }).filter({ has: page.locator(`img[src*="${uploadedLogoPath}"]`) });
+    await expect(useLogo, "Select the prepared shared asset rather than another image with the same name").toHaveCount(1);
     await expectLoadedLogo(useLogo.locator("img"));
     const pickerSource = await useLogo.locator("img").getAttribute("src");
     await useLogo.click();
@@ -208,6 +255,9 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
     let payload: unknown;
     let responseBody: unknown;
     let status: number | undefined;
+    let requestContentType: string | undefined;
+    let responseContentType: string | undefined;
+    let createdRecordId: string | number | undefined;
     let validationResult = "failed";
     try {
       const responsePromise = page.waitForResponse(
@@ -218,6 +268,9 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
       const [response] = await Promise.all([responsePromise, submit.click()]);
       const request = response.request();
       status = response.status();
+      requestContentType = request.headers()["content-type"];
+      responseContentType = response.headers()["content-type"];
+      expect(requestContentType, "Company creation must send JSON").toMatch(/^application\/json(?:;|$)/i);
       expect(request.method(), "Company creation should use POST").toBe("POST");
       payload = request.postDataJSON();
       expect(
@@ -235,12 +288,11 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
           payload.logo_filename.trim().length > 0,
         "The POST should include a stored logo filename",
       ).toBe(true);
-      // No successful creation response was available during inspection because the company exists.
-      // Assert HTTP success without inventing an exact status; pin it after one observed creation.
+      // HTTP 201 was observed on the successful staging creation on 2026-12-10.
       expect(
-        response.ok(),
-        "Company creation should return a successful HTTP status",
-      ).toBe(true);
+        response.status(),
+        "Company creation should return its observed HTTP 201 status",
+      ).toBe(201);
       expect(
         response.headers()["content-type"] ?? "",
         "Company creation should return JSON",
@@ -257,6 +309,7 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
         "The saved name should match the form",
       ).toBe(true);
       const id = responseBody.id;
+      if (typeof id === "string" || typeof id === "number") createdRecordId = id;
       expect(
         (typeof id === "string" && id.trim().length > 0) ||
           (typeof id === "number" && Number.isFinite(id) && id > 0),
@@ -279,8 +332,7 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
           "The returned logo filename should match the submitted filename",
         ).toBe(true);
       }
-      validationResult =
-        "passed (HTTP success; exact creation status not yet established)";
+      validationResult = "passed";
     } finally {
       console.info(
         "Company creation API validation:",
@@ -291,12 +343,19 @@ test("add a company with the Dynamic CKT logo and validate its creation POST", a
             requestPayload: redact(payload) ?? "not captured",
             httpStatus: status ?? "not captured",
             responseBody: redact(responseBody) ?? "not captured",
+            createdRecordId,
             validationResult,
           },
           null,
           2,
         ),
       );
+      await test.info().attach("sanitized-company-post", {
+        body: JSON.stringify({ scenario: test.info().title, endpoint: COMPANIES_API_URL, method: "POST",
+          requestContentType, payload: redact(payload), status, responseContentType,
+          response: redact(responseBody), createdRecordId, validationResult }, null, 2),
+        contentType: "application/json",
+      });
     }
   });
 

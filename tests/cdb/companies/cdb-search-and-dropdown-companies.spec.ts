@@ -123,7 +123,14 @@ test("search companies, reset results and validate dropdown sorting against GET 
     expect(`${url.origin}${url.pathname}`, "Companies endpoint").toBe(COMPANIES_API_URL.href);
     expect([...url.searchParams], "Initial GET must request all companies with empty q").toEqual([["q", ""]]);
     expect(response.status(), "Companies GET should succeed").toBe(200);
+    expect(response.headers()["content-type"] ?? "", "Companies response must be JSON").toMatch(/^application\/json(?:;|$)/i);
     const records = readCompanies(body);
+    await test.info().attach("sanitized-companies-get", {
+      body: JSON.stringify({ method: response.request().method(), endpoint: url.pathname,
+        query: [...url.searchParams], status: response.status(), contentType: response.headers()["content-type"],
+        companyCount: records.length, response: redact(body) }, null, 2),
+      contentType: "application/json",
+    });
     await expect(page).toHaveURL(/\/companies\/?$/);
     await expect(directory).toBeVisible();
     await expect(directory.getByRole("status")).toBeHidden();

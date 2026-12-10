@@ -76,6 +76,8 @@ async function attachScreenshot(page: Page, testInfo: TestInfo, name: string, fu
 test.describe("Companies directory responsive UI", () => {
   // Declare an independent test for every viewport during test collection.
   for (const viewport of VIEWPORTS) {
+    test.describe(viewport.name, () => {
+    test.use({ isMobile: viewport.width < 768, hasTouch: viewport.width <= 1024 });
     // Check directory layout, the add dialog, and sorting without saving changes.
     test(`renders and supports core actions at ${viewport.name}`, async ({ page }, testInfo) => {
       // Procedure 1: Apply the target screen size before navigating.
@@ -115,6 +117,25 @@ test.describe("Companies directory responsive UI", () => {
         // Accept the current record count instead of assuming eight companies.
         await expect(directory.getByText(/Showing\s+\d+\s*[–-]\s*\d+\s+of\s+\d+\s+companies/)).toBeVisible();
         await expectNoHorizontalOverflow(page);
+        const clippedText = await main.locator("h1, h2, h3, p, button").evaluateAll(elements =>
+          elements.filter(element => {
+            const style = getComputedStyle(element);
+            return element.getBoundingClientRect().width > 0 && style.visibility !== "hidden" &&
+              ((element.scrollWidth > element.clientWidth + 1 && /hidden|clip/.test(style.overflowX)) ||
+               (element.scrollHeight > element.clientHeight + 1 && /hidden|clip/.test(style.overflowY)));
+          }).map(element => ({ tag: element.tagName, text: element.textContent?.trim() }))
+        );
+        expect(clippedText, "Visible directory text must not be clipped").toEqual([]);
+        const cardBoxes = await directory.getByRole("article").evaluateAll(elements =>
+          elements.map(element => element.getBoundingClientRect().toJSON())
+        );
+        for (let i = 0; i < cardBoxes.length; i++) {
+          for (let j = i + 1; j < cardBoxes.length; j++) {
+            const a = cardBoxes[i], b = cardBoxes[j];
+            const overlap = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            expect(overlap, "Company cards must not overlap").toBe(false);
+          }
+        }
       });
 
       // Procedure 4: Inspect the add dialog without creating any company records.
@@ -156,6 +177,7 @@ test.describe("Companies directory responsive UI", () => {
         await page.evaluate(() => window.scrollTo(0, 0));
         await attachScreenshot(page, testInfo, `${viewport.name} directory`);
       });
+    });
     });
   }
 
