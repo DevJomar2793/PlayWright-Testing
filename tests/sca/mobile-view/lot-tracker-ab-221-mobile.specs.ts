@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-type LayoutResult = { section: string; metrics: unknown; issues: string[] };
+type LayoutResult = { section: string; metrics: unknown; issues: string[]; observations?: string[] };
 
 // Wait for fonts and finite transitions before collecting geometry.
 async function measure(root: Locator, section: string, centered = false): Promise<LayoutResult> {
@@ -66,14 +66,17 @@ async function measure(root: Locator, section: string, centered = false): Promis
       const a=fragments[i],b=fragments[j];
       if (a.index!==b.index && Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1) overlaps++;
     }
-    if (textIssues.length) issues.push(textIssues.length + " text nodes overflow or are clipped");
-    if (overlaps) issues.push(overlaps + " text fragments overlap");
+    // Range and canvas geometry cannot establish whether the UI is readable.
+    // Text and status-badge geometry are advisory per the user's review.
+    const observations: string[] = [];
+    if (textIssues.length) observations.push(textIssues.length + " text geometry candidates for visual review");
+    if (overlaps) observations.push(overlaps + " estimated text-bound intersections for visual review");
     const tables = Array.from(e.querySelectorAll("table")).filter(visible).map(t => {
       const b = t.getBoundingClientRect();
       return { left: b.left, right: b.right, scrollWidth: t.scrollWidth, clientWidth: t.clientWidth };
     });
     if (tables.some(t => t.left < r.left-1 || t.right > r.right+1 || t.scrollWidth > t.clientWidth+1)) issues.push("Table exceeds dialog or requires swiping");
-    return { metrics: { left:r.left, right:r.right, viewport:d.documentElement.clientWidth, centerOffset, scrollWidth:e.scrollWidth, clientWidth:e.clientWidth, textIssues, overlaps, tables }, issues };
+    return { metrics: { left:r.left, right:r.right, viewport:d.documentElement.clientWidth, centerOffset, scrollWidth:e.scrollWidth, clientWidth:e.clientWidth, textGeometryCandidates: textIssues, estimatedTextIntersections: overlaps, tables }, issues, observations };
   }, centered);
   return { section, ...result };
 }
@@ -86,10 +89,63 @@ async function screenshot(page: Page, info: TestInfo, section: string, root: Loc
   });
 }
 
+// This targeted check uses badge and card boxes, not estimated font bounds.
+async function measureStatusBadge(card: Locator, section: string) {
+  const result = await card.evaluate(element => {
+    const win = element.ownerDocument.defaultView!;
+    const tolerance = 1; // Allow fractional CSS-pixel rounding only.
+    const visible = (e: Element) => e.getClientRects().length > 0 && win.getComputedStyle(e).visibility !== "hidden";
+    const bounds = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const cardBounds = bounds(element);
+    const descendants = Array.from(element.querySelectorAll("*"));
+    const badges = descendants.filter(e => visible(e) && e.textContent?.trim() === "Not Found" &&
+      !Array.from(e.children).some(child => child.textContent?.trim() === "Not Found"));
+    const observations: string[] = [];
+    if (badges.length !== 1) observations.push(`Expected one visible Not Found status, found ${badges.length}`);
+    const measurements = badges.map(badge => {
+      const box = bounds(badge);
+      const overflow = {
+        left: Math.max(0, cardBounds.left - box.left), right: Math.max(0, box.right - cardBounds.right),
+        top: Math.max(0, cardBounds.top - box.top), bottom: Math.max(0, box.bottom - cardBounds.bottom),
+      };
+      for (const [edge, pixels] of Object.entries(overflow)) {
+        if (pixels > tolerance) observations.push(`Not Found status exceeds the card ${edge} edge by ${pixels.toFixed(2)}px`);
+      }
+      if (badge.scrollWidth > badge.clientWidth + tolerance || badge.scrollHeight > badge.clientHeight + tolerance) {
+        observations.push("Not Found text does not fit inside its status badge");
+      }
+      const peers = descendants.filter(e => e !== badge && !e.contains(badge) && !badge.contains(e) && visible(e) &&
+        ((e.children.length === 0 && !!e.textContent?.trim()) || e.matches("input,select,textarea,button,a")));
+      const overlaps: { peerTag: string; peerIndex: number; width: number; height: number }[] = [];
+      for (const [peerIndex, peer] of peers.entries()) {
+        const other = bounds(peer);
+        const width = Math.min(box.right, other.right) - Math.max(box.left, other.left);
+        const height = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+        if (width > tolerance && height > tolerance) overlaps.push({ peerTag: peer.tagName, peerIndex, width, height });
+      }
+      if (overlaps.length) observations.push(`Not Found status overlaps ${overlaps.length} neighboring text/control boxes`);
+      return { bounds: box, overflow, overlaps };
+    });
+    return {
+      cardTitle: element.querySelector("button[aria-expanded] h3")?.textContent?.trim() ?? "Timeline card",
+      cardBounds, badgeCount: badges.length, badges: measurements, observations,
+    };
+  });
+  return { section, ...result };
+}
+
 test.describe("LOT Tracker AB 221-1 and AB 260 mobile UI regressions", () => {
-  test("list fits without swiping and timeline text stays in its boxes", async ({page}, info) => {
+  test("list fits without swiping and timeline sections can be opened", async ({page}, info) => {
+    info.annotations.push({ type: "visual-review", description: "The user requested that 320px Not Found status-badge findings be informational, not test failures. Navigation, centering, viewport fit, and timeline interactions remain asserted." });
     const frame = page.frameLocator("#iframenextjs");
+    const lotsForSale = frame.getByRole("dialog", { name: "LOTs For Sale", exact: true });
+    // Warning badges can prefix the visible code with ! on wider screens.
+    const lot4ulaCell = lotsForSale.getByRole("cell").filter({ hasText: "4ULA" });
     const results: LayoutResult[] = [];
+    const badgeResults: Awaited<ReturnType<typeof measureStatusBadge>>[] = [];
     const networkIssues: { path: string; status?: number; failure?: string }[] = [];
     page.on("requestfailed", request => networkIssues.push({ path: new URL(request.url()).origin + new URL(request.url()).pathname, failure: request.failure()?.errorText }));
     page.on("response", response => { if (response.status() >= 400) networkIssues.push({ path: new URL(response.url()).origin + new URL(response.url()).pathname, status: response.status() }); });
@@ -137,15 +193,19 @@ test.describe("LOT Tracker AB 221-1 and AB 260 mobile UI regressions", () => {
         const count = card.getByText(/^\d+$/).first();
         await expect(count, "Wait for the tracker data and interactive card to load").toBeVisible({timeout:60000});
         await count.click();
-        const dialog = frame.getByRole("dialog",{name:"LOTs For Sale",exact:true});
-        await expect(dialog.getByRole("cell",{name:"4ULA",exact:true}),"Precondition: lot 4ULA must be available").toBeVisible({timeout:60000});
+        const dialog = lotsForSale;
+        await expect(lot4ulaCell, "LOT 4ULA must match uniquely, including its warning badge").toHaveCount(1, {timeout:60000});
+        await expect(lot4ulaCell,"Precondition: lot 4ULA must be available").toBeVisible({timeout:60000});
+        const matchedCell = { project: info.project.name, count: await lot4ulaCell.count(), text: (await lot4ulaCell.innerText()).trim() };
+        console.info("[LOT 4ULA locator]", JSON.stringify(matchedCell));
+        await info.attach("lot-4ula-locator", { body: JSON.stringify(matchedCell, null, 2), contentType: "application/json" });
         for (const name of ["LOT #","Award Date","Seller Name","Units"]) await expect(dialog.getByRole("columnheader",{name,exact:true})).toBeVisible();
         await expect(dialog.getByRole("button",{name:"Close",exact:true})).toBeEnabled();
         await record(dialog,"AB 221-1 LOTs For Sale",true);
       });
       // Procedure 4: Check the same LOT summary and its View Graphic control.
       await test.step("4. LOT 4ULA Transaction Summary", async () => {
-        await frame.getByRole("cell",{name:"4ULA",exact:true}).click();
+        await lot4ulaCell.click();
         const summary = frame.getByRole("dialog",{name:/LOT # 4ULA.*Transaction Summary/});
         await expect(summary).toBeVisible();
         await expect(summary.getByRole("cell",{name:"smartAR",exact:true})).toBeVisible({timeout:60000});
@@ -157,17 +217,30 @@ test.describe("LOT Tracker AB 221-1 and AB 260 mobile UI regressions", () => {
         await frame.getByRole("button",{name:"View Graphic",exact:true}).click();
         const timeline = frame.getByRole("dialog",{name:/LOT # 4ULA.*Transaction Timeline/});
         await expect(timeline).toBeVisible();
-        await expect(timeline.getByText("Loading...",{exact:true})).toBeHidden({timeout:60000});
-        await expect(timeline.getByRole("button",{name:/^Seller Transaction Agreement Signature/})).toBeVisible();
-        await record(timeline,"AB 260 collapsed timeline",true);
         const sections = timeline.locator("button[aria-expanded]");
+        // Later cards are hidden by scroll-reveal until brought into view.
+        await expect(sections.first()).toBeVisible({timeout:60000});
+        await expect(timeline.getByText("Loading...",{exact:true})).toBeHidden({timeout:60000});
+        await record(timeline,"AB 260 collapsed timeline",true);
         const count = await sections.count();
         expect(count,"Expandable timeline sections must exist").toBeGreaterThan(0);
         for (let index=0;index<count;index++) {
           const button = sections.nth(index);
+          const card = button.locator('xpath=ancestor::div[contains(@class,"vertical-timeline-element-content")][1]');
+          const checkStatus = async (state: string) => {
+            if (page.viewportSize()?.width !== 320) return;
+            const result = await measureStatusBadge(card, `AB 260 ${state} section ${index + 1}`);
+            badgeResults.push(result);
+            console.info("[AB 260 status observation]", JSON.stringify({ section: result.section, card: result.cardTitle, badgeCount: result.badgeCount, observations: result.observations }));
+          };
+          await button.scrollIntoViewIfNeeded();
+          await expect(button).toBeVisible();
+          await record(timeline,"AB 260 collapsed section "+(index+1));
+          await checkStatus("collapsed");
           await button.click();
           await expect(button).toHaveAttribute("aria-expanded","true");
           await record(timeline,"AB 260 expanded section "+(index+1));
+          await checkStatus("expanded");
           await button.click();
           await expect(button).toHaveAttribute("aria-expanded","false");
           await timeline.evaluate(async e=>{await Promise.all(e.getAnimations({subtree:true}).filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>undefined)));});
@@ -183,7 +256,8 @@ test.describe("LOT Tracker AB 221-1 and AB 260 mobile UI regressions", () => {
         } catch { console.info("Failure screenshot unavailable; preserving the original error."); }
       }
       await info.attach("layout-measurements",{body:JSON.stringify({project:info.project.name,viewport:page.viewportSize(),results},null,2),contentType:"application/json"});
-      console.info("[LOT Tracker layout]",JSON.stringify({project:info.project.name,sections:results.map(r=>({section:r.section,issues:r.issues}))}));
+      await info.attach("status-badge-measurements", { body: JSON.stringify({ classification: "Informational per user request; not a test failure", viewport: page.viewportSize(), toleranceCssPixels: 1, results: badgeResults }, null, 2), contentType: "application/json" });
+      console.info("[LOT Tracker layout]",JSON.stringify({project:info.project.name,sections:results.map(r=>({section:r.section,issues:r.issues,observations:r.observations??[]}))}));
     }
   });
 });

@@ -4,7 +4,16 @@ import * as dotenv from "dotenv";
 
 dotenv.config({ path: resolve(__dirname, "../../.env"), quiet: true });
 // Keep the original matrix report when rechecking previously blocked cases.
-const reportName = process.env.SCA_REPORT_RUN === "recheck" ? "sca-lot-tracker-mobile-recheck" : "sca-lot-tracker-mobile";
+const reportSuffixes: Record<string, string> = {
+  recheck: "-recheck",
+  "locator-retest": "-locator-retest",
+  "locator-retest-landscape": "-locator-retest-landscape",
+  "locator-retest-scroll": "-locator-retest-scroll",
+  "manual-review": "-manual-review",
+  "status-badge-320": "-status-badge-320",
+  "status-badge-320-ignored": "-status-badge-320-ignored",
+};
+const reportName = "sca-lot-tracker-mobile" + (reportSuffixes[process.env.SCA_REPORT_RUN ?? ""] ?? "");
 const sizes = [
   { name: "mobile-320", width: 320, height: 844 },
   { name: "mobile-375", width: 375, height: 844 },
