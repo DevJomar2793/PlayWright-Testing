@@ -3,24 +3,24 @@ import * as dotenv from "dotenv";
 import { resolve } from "node:path";
 
 // Environment variables take precedence over the ignored local .env file.
-dotenv.config({ path: resolve(__dirname, "../.env"), quiet: true });
+dotenv.config({ path: resolve(__dirname, "../../.env"), quiet: true });
 
 export default defineConfig({
-  testDir: resolve(__dirname, "../tests/cdb/login"),
-  testMatch: "cdb.login.spec.ts",
+  testDir: resolve(__dirname, "../../tests/cdb/login"),
+  testMatch: "cdb.login.specs.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  outputDir: resolve(__dirname, "../test-results/cdb-login"),
+  outputDir: resolve(__dirname, "../../test-results/cdb-login"),
   reporter: [
     // Redact credential values before the other reporters receive step details.
-    [resolve(__dirname, "../scripts/cdb-login-redactor.ts")],
+    [resolve(__dirname, "../../scripts/cdb-login-redactor.ts")],
     ["list"],
-    ["html", { outputFolder: resolve(__dirname, "../artifacts/cdb-login-report"), open: "never" }],
-    ["json", { outputFile: resolve(__dirname, "../artifacts/cdb-login-results.json") }],
+    ["html", { outputFolder: resolve(__dirname, "../../artifacts/cdb-login-report"), open: "never" }],
+    ["json", { outputFile: resolve(__dirname, "../../artifacts/cdb-login-results.json") }],
   ],
   use: {
     ...devices["Desktop Chrome"],

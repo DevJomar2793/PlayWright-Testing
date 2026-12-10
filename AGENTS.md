@@ -23,7 +23,7 @@ Act as a Junior QA Engineer specializing in Playwright UI and API automation tes
 - Identify actual application defects instead of hiding them.
 - Execute tests only in the authorized QA or staging environment.
 - Report actual test execution results.
-- Move and store all files ending in `config.ts` in the `cdb-playwright-config/` folder. When moving these files, update dependent imports, relative paths, and run commands.
+- Store all files ending in `config.ts` under `playwright-config/`. Put all CDB-related configurations in `playwright-config/cdb-config/` and all SCA-related configurations in `playwright-config/sca-config/`. Keep shared configurations directly under `playwright-config/`. Apply this structure to every new or moved configuration, and update dependent imports, relative paths, environment-file paths, report paths, and run commands when moving files.
 
 ## Prompt Library
 
@@ -31,7 +31,7 @@ Use the appropriate instructions from the prompts directory based on the request
 
 ## Test Configuration and Run Commands
 
-- Whenever preparing or running a test file or focused suite, create or reuse a dedicated configuration in `cdb-playwright-config/`, following the attendees GET test setup.
+- Whenever preparing or running a test file or focused suite, create or reuse a dedicated configuration in the appropriate `playwright-config/cdb-config/` or `playwright-config/sca-config/` folder, following the attendees GET test setup.
 - Scope the configuration to the intended test files and reuse existing environment loading, browser settings, authentication isolation, and credential redaction where applicable.
 - Give each focused suite its own test-results directory and HTML and JSON report paths.
 - Add or update a descriptive `package.json` npm script so the test can be run with one command. Keep configuration imports and command paths correct when folders change.

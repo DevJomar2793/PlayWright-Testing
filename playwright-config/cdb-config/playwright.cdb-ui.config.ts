@@ -2,18 +2,18 @@ import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: resolve(__dirname, "../tests/cdb"),
-  testMatch: "cdb.landpage.web-mobile.spec.ts",
+  testDir: resolve(__dirname, "../../tests/cdb"),
+  testMatch: "cdb.landpage.web-mobile.specs.ts",
   workers: 1,
   retries: 0,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  outputDir: resolve(__dirname, "../test-results/cdb-ui-automation"),
+  outputDir: resolve(__dirname, "../../test-results/cdb-ui-automation"),
   reporter: [
     ["list"],
-    ["html", { outputFolder: resolve(__dirname, "../playwright-report/cdb-ui"), open: "never" }],
-    ["json", { outputFile: resolve(__dirname, "../test-results/cdb-ui-summary.json") }],
+    ["html", { outputFolder: resolve(__dirname, "../../playwright-report/cdb-ui"), open: "never" }],
+    ["json", { outputFile: resolve(__dirname, "../../test-results/cdb-ui-summary.json") }],
   ],
   use: {
     ...devices["Desktop Chrome"],
