@@ -29,6 +29,16 @@ Act as a Junior QA Engineer specializing in Playwright UI and API automation tes
 
 Use the appropriate instructions from the prompts directory based on the requested testing functionality.
 
+## Test Configuration and Run Commands
+
+- Whenever preparing or running a test file or focused suite, create or reuse a dedicated configuration in `cdb-playwright-config/`, following the attendees GET test setup.
+- Scope the configuration to the intended test files and reuse existing environment loading, browser settings, authentication isolation, and credential redaction where applicable.
+- Give each focused suite its own test-results directory and HTML and JSON report paths.
+- Add or update a descriptive `package.json` npm script so the test can be run with one command. Keep configuration imports and command paths correct when folders change.
+- Verify configuration loading and test discovery with `--list` before execution. Discovery alone must not be reported as a passed test run.
+- For tests that create or update records, disable automatic retries and repetitions and use one worker. Do not submit forms again merely to verify configuration changes.
+- Include the simple run command and HTML report location in the final test handoff.
+
 ## Coding Standards
 
 - TypeScript

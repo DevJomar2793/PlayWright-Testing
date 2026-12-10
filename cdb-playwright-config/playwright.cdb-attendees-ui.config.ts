@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
-import loginConfig from "../playwright-config/playwright.cdb-login.config";
+import loginConfig from "./playwright.cdb-login.config";
 
 export default defineConfig(loginConfig, {
   testDir: resolve(__dirname, "../tests/cdb/attendees"),
@@ -9,8 +9,25 @@ export default defineConfig(loginConfig, {
   reporter: [
     [resolve(__dirname, "../scripts/cdb-login-redactor.ts")],
     ["list"],
-    ["html", { outputFolder: resolve(__dirname, "../playwright-report/cdb-attendees-ui"), open: "never" }],
-    ["json", { outputFile: resolve(__dirname, "../test-results/cdb-attendees-ui-summary.json") }],
+    [
+      "html",
+      {
+        outputFolder: resolve(
+          __dirname,
+          "../playwright-report/cdb-attendees-ui",
+        ),
+        open: "never",
+      },
+    ],
+    [
+      "json",
+      {
+        outputFile: resolve(
+          __dirname,
+          "../test-results/cdb-attendees-ui-summary.json",
+        ),
+      },
+    ],
   ],
   use: {
     ...loginConfig.use,
