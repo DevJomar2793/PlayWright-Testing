@@ -9,6 +9,10 @@ export default class CredentialRedactor implements Reporter {
     process.env.QACDB_WRONG_USERNAME,
     process.env.QACDB_WRONG_PASSWORD,
     process.env.QACDB_NEW_USER_PASSWORD,
+    process.env.QACDB_SET_PASSWORD_NEW_PASSWORD,
+    process.env.QACDB_SET_PASSWORD_WRONG_PASSWORD,
+    process.env.QACDB_SET_PASSWORD_DENIED_PASSWORD,
+    process.env.QACDB_SET_PASSWORD_SHORT_PASSWORD,
   ].filter((value): value is string => !!value)
     .flatMap(value => [value, encodeURIComponent(value), new URLSearchParams({ value }).toString().slice(6)]);
 

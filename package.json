@@ -22,7 +22,9 @@
     "test:cdb-tradeshows-put": "playwright test --config=playwright-config/cdb-config/playwright.cdb-tradeshows-put.config.ts",
     "test:sca-lot-tracker-mobile": "playwright test --config=playwright-config/sca-config/playwright.sca-lot-tracker-mobile.config.ts",
     "test:cdb-users-get": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-get.config.ts",
-    "test:cdb-users-post": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-post.config.ts"
+    "test:cdb-users-post": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-post.config.ts",
+    "test:cdb-users-put": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-put.config.ts",
+    "test:cdb-users-set-password": "playwright test --config=playwright-config/cdb-config/playwright.cdb-set-new-user-password.config.ts"
   },
   "keywords": [],
   "type": "commonjs",
