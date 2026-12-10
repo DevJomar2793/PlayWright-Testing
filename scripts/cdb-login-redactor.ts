@@ -1,4 +1,5 @@
 import type { Reporter, TestCase, TestError, TestResult, TestStep } from "@playwright/test/reporter";
+import { readFileSync, writeFileSync } from "node:fs";
 
 // Keep Playwright's standard HTML report while hiding credential values.
 export default class CredentialRedactor implements Reporter {
@@ -7,6 +8,7 @@ export default class CredentialRedactor implements Reporter {
     process.env.QACDB_PASSWORD,
     process.env.QACDB_WRONG_USERNAME,
     process.env.QACDB_WRONG_PASSWORD,
+    process.env.QACDB_NEW_USER_PASSWORD,
   ].filter((value): value is string => !!value)
     .flatMap(value => [value, encodeURIComponent(value), new URLSearchParams({ value }).toString().slice(6)]);
 
@@ -47,6 +49,12 @@ export default class CredentialRedactor implements Reporter {
   }
 
   onTestEnd(_test: TestCase, result: TestResult) {
+    // Failure-context text can include input values even with traces disabled.
+    for (const attachment of result.attachments) {
+      if (!/(?:text\/|application\/json)/.test(attachment.contentType)) continue;
+      if (attachment.path) writeFileSync(attachment.path, this.redact(readFileSync(attachment.path, "utf8")));
+      if (attachment.body) attachment.body = Buffer.from(this.redact(attachment.body.toString()));
+    }
     // Redaction changes reporting text only; outcomes and assertions stay intact.
     for (const step of result.steps) this.redactStep(step);
     for (const error of result.errors) this.redactError(error);
