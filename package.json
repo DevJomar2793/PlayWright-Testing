@@ -14,7 +14,12 @@
     "test:cdb-companies-ui": "playwright test --config=cdb-playwright-config/playwright.cdb-companies-ui.config.ts",
     "test:cdb-companies-search": "playwright test --config=cdb-playwright-config/playwright.cdb-companies-search.config.ts",
     "test:cdb-companies-get": "playwright test --config=cdb-playwright-config/playwright.cdb-companies-get.config.ts",
-    "test:cdb-companies-post": "playwright test --config=cdb-playwright-config/playwright.cdb-companies-post.config.ts"
+    "test:cdb-companies-post": "playwright test --config=cdb-playwright-config/playwright.cdb-companies-post.config.ts",
+    "test:cdb-tradeshows-ui": "playwright test --config=cdb-playwright-config/playwright.cdb-tradeshows-ui.config.ts",
+    "test:cdb-tradeshows-get": "playwright test --config=cdb-playwright-config/playwright.cdb-tradeshows-get.config.ts",
+    "test:cdb-tradeshows-post": "playwright test --config=cdb-playwright-config/playwright.cdb-tradeshows-post.config.ts",
+    "test:cdb-tradeshow-edition-post": "playwright test --config=cdb-playwright-config/playwright.cdb-tradeshow-edition-post.config.ts",
+    "test:cdb-tradeshows-put": "playwright test --config=cdb-playwright-config/playwright.cdb-tradeshows-put.config.ts"
   },
   "keywords": [],
   "type": "commonjs",
