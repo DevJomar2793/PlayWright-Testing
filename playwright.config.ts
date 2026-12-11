@@ -40,7 +40,9 @@ export default defineConfig({
 
   timeout: 600_000,
 
-  /* Configure projects for major browsers */
+  /* Run all browsers by default, or select browsers with --project=<name>.
+   * Test-level viewport overrides remain independent of browser selection.
+   */
   projects: [
     {
       name: "chromium",
@@ -48,14 +50,24 @@ export default defineConfig({
     },
 
     {
+      name: "chrome",
+      use: { ...devices["Desktop Chrome"], channel: "chrome" },
+    },
+
+    {
       name: "edge",
       use: { ...devices["Desktop Edge"], channel: "msedge" },
     },
 
-    // {
-    //   name: "webkit",
-    //   use: { ...devices["Desktop Safari"] },
-    // },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"] },
+    },
+
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+    },
 
     /* Test against mobile viewports. */
     // {
@@ -65,16 +77,6 @@ export default defineConfig({
     // {
     //   name: 'Mobile Safari',
     //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     // },
   ],
 
