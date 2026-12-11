@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 import companiesUiConfig from "./playwright.cdb-companies-ui.config";
 
-export default defineConfig(companiesUiConfig, {
+const config = defineConfig(companiesUiConfig, {
   testMatch: "cdb-post-companies.specs.ts",
   workers: 1,
   retries: 0,
@@ -15,3 +15,6 @@ export default defineConfig(companiesUiConfig, {
     ["json", { outputFile: resolve(__dirname, "../../test-results/cdb-companies-post-summary.json") }],
   ],
 });
+// defineConfig merges named projects; replace the final list to keep creation single-browser.
+config.projects = companiesUiConfig.projects?.filter(project => project.name === "chromium");
+export default config;

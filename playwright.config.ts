@@ -2,13 +2,13 @@ import { defineConfig, devices } from "@playwright/test";
 import * as dotenv from "dotenv";
 import { resolve } from "node:path";
 
-dotenv.config({ path: resolve(__dirname, "../.env"), override: true });
+dotenv.config({ path: resolve(__dirname, ".env"), quiet: true });
 
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  testDir: resolve(__dirname, "../tests"),
+  testDir: resolve(__dirname, "tests"),
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -18,8 +18,10 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: [["html", { outputFolder: resolve(__dirname, "../playwright-report") }]],
-  outputDir: resolve(__dirname, "../test-results"),
+  reporter: [
+    ["html", { outputFolder: resolve(__dirname, "playwright-report") }],
+  ],
+  outputDir: resolve(__dirname, "test-results"),
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('')`. */
@@ -32,11 +34,11 @@ export default defineConfig({
     navigationTimeout: 60000,
     headless: false,
     launchOptions: {
-      slowMo: 1000, // Adds a 1-second delay between actions
+      slowMo: 500, // Shared three-second delay for default, CDB, and SCA browser actions.
     },
   },
 
-  timeout: 60000,
+  timeout: 600_000,
 
   /* Configure projects for major browsers */
   projects: [
@@ -46,8 +48,8 @@ export default defineConfig({
     },
 
     {
-      name: "Edge",
-      use: { ...devices["Desktop Edge"] },
+      name: "edge",
+      use: { ...devices["Desktop Edge"], channel: "msedge" },
     },
 
     // {

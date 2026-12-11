@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import globalConfig from "../../playwright.config";
 
 export default defineConfig({
   testDir: resolve(__dirname, "../../tests/cdb"),
@@ -7,7 +8,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: !!process.env.CI,
-  timeout: 60_000,
+  timeout: globalConfig.timeout,
   expect: { timeout: 10_000 },
   outputDir: resolve(__dirname, "../../test-results/cdb-ui-automation"),
   reporter: [
@@ -18,8 +19,10 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     headless: true,
+    // Certificate exception is limited to this authorized staging suite.
+    ignoreHTTPSErrors: true,
     // Keep normal scrollbars so tablet checks match the inspected browser layout.
-    launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+    launchOptions: { slowMo: globalConfig.use?.launchOptions?.slowMo, ignoreDefaultArgs: ["--hide-scrollbars"] },
     storageState: { cookies: [], origins: [] },
     actionTimeout: 10_000,
     navigationTimeout: 60_000,

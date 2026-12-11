@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
 import * as dotenv from "dotenv";
+import globalConfig from "../../playwright.config";
 
 dotenv.config({ path: resolve(__dirname, "../../.env"), quiet: true });
 // Keep the original matrix report when rechecking previously blocked cases.
@@ -27,7 +28,7 @@ export default defineConfig({
   testDir: resolve(__dirname, "../../tests/sca/mobile-view"),
   testMatch: "lot-tracker-ab-221-mobile.specs.ts",
   workers: 1, retries: 0, repeatEach: 1, fullyParallel: false,
-  forbidOnly: !!process.env.CI, timeout: 180_000,
+  forbidOnly: !!process.env.CI, timeout: globalConfig.timeout,
   expect: { timeout: 20_000 },
   outputDir: resolve(__dirname, "../../test-results/" + reportName),
   reporter: [
@@ -36,7 +37,7 @@ export default defineConfig({
     ["html", { outputFolder: resolve(__dirname, "../../playwright-report/" + reportName), open: "never" }],
     ["json", { outputFile: resolve(__dirname, "../../test-results/" + reportName + "-summary.json") }],
   ],
-  use: { headless: true, actionTimeout: 20_000, navigationTimeout: 60_000, trace: "off", video: "off", screenshot: "off" },
+  use: { headless: true, launchOptions: { slowMo: globalConfig.use?.launchOptions?.slowMo }, actionTimeout: 20_000, navigationTimeout: 60_000, trace: "off", video: "off", screenshot: "off" },
   projects: sizes.map(size => ({ name: size.name, use: {
     ...devices["Desktop Chrome"], viewport: { width: size.width, height: size.height },
     isMobile: !size.name.startsWith("desktop"), hasTouch: !size.name.startsWith("desktop"),

@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 import companiesUiConfig from "./playwright.cdb-companies-ui.config";
 
-export default defineConfig(companiesUiConfig, {
+const config = defineConfig(companiesUiConfig, {
   testDir: resolve(__dirname, "../../tests/cdb/users"),
   testMatch: "cdb-get-users.specs.ts",
   workers: 1,
@@ -17,3 +17,6 @@ export default defineConfig(companiesUiConfig, {
   ],
   use: { ...companiesUiConfig.use, locale: "en-US", timezoneId: "Asia/Manila", trace: "off", video: "off", screenshot: "off" },
 });
+// Replace the merged list to preserve single-browser user mutation suites downstream.
+config.projects = companiesUiConfig.projects?.filter(project => project.name === "chromium");
+export default config;

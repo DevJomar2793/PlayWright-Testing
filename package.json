@@ -4,11 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "playwright test --config=playwright-config/playwright.config.ts",
+    "test": "playwright test --config=playwright.config.ts",
     "test:cdb-login": "playwright test --config=playwright-config/cdb-config/playwright.cdb-login.config.ts",
     "test:cdb-ui": "playwright test --config=playwright-config/cdb-config/playwright.cdb-ui.config.ts",
     "test:cdb-login-ui": "playwright test --config=playwright-config/cdb-config/playwright.cdb-login-ui.config.ts",
     "test:cdb-attendees-get": "playwright test --config=playwright-config/cdb-config/playwright.cdb-attendees-get.config.ts",
+    "test:cdb-attendees-ui": "playwright test --config=playwright-config/cdb-config/playwright.cdb-attendees-ui.config.ts",
     "test:cdb-attendees-post": "playwright test --config=playwright-config/cdb-config/playwright.cdb-attendees-post.config.ts",
     "test:cdb-attendees-put": "playwright test --config=playwright-config/cdb-config/playwright.cdb-attendees-put.config.ts",
     "test:cdb-companies-ui": "playwright test --config=playwright-config/cdb-config/playwright.cdb-companies-ui.config.ts",
@@ -22,9 +23,12 @@
     "test:cdb-tradeshows-put": "playwright test --config=playwright-config/cdb-config/playwright.cdb-tradeshows-put.config.ts",
     "test:sca-lot-tracker-mobile": "playwright test --config=playwright-config/sca-config/playwright.sca-lot-tracker-mobile.config.ts",
     "test:cdb-users-get": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-get.config.ts",
+    "test:cdb-users-cards": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-cards.config.ts",
+    "test:cdb-users-search": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-search.config.ts",
     "test:cdb-users-post": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-post.config.ts",
     "test:cdb-users-put": "playwright test --config=playwright-config/cdb-config/playwright.cdb-users-put.config.ts",
-    "test:cdb-users-set-password": "playwright test --config=playwright-config/cdb-config/playwright.cdb-set-new-user-password.config.ts"
+    "test:cdb-users-set-password": "playwright test --config=playwright-config/cdb-config/playwright.cdb-set-new-user-password.config.ts",
+    "test:cdb-templates-post": "playwright test --config=playwright-config/cdb-config/playwright.cdb-templates-post.config.ts"
   },
   "keywords": [],
   "type": "commonjs",

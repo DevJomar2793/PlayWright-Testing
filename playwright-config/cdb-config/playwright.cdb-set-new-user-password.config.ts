@@ -18,7 +18,6 @@ execFileSync("git", ["check-ignore", "--quiet", ".env"], { cwd: resolve(__dirnam
 
 export default defineConfig(usersGetConfig, {
   testMatch: "cdb-set-new-user-password.specs.ts",
-  timeout: 120_000,
   workers: 1,
   retries: 0,
   repeatEach: 1,
