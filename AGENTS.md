@@ -39,6 +39,20 @@ Use the appropriate instructions from the prompts directory based on the request
 - For tests that create or update records, disable automatic retries and repetitions and use one worker. Do not submit forms again merely to verify configuration changes.
 - Include the simple run command and HTML report location in the final test handoff.
 
+### Browser Selection
+
+- Support selecting one browser or multiple browsers when running npm test scripts. Reuse the global browser projects where applicable, while preserving dedicated responsive viewport configurations.
+- Always put `--` after the npm script name when passing Playwright options such as `--project`, `--headed`, or `--list`.
+- Global browser project names are `chromium`, `chrome`, `edge`, `firefox`, and `webkit`. Available project names depend on the configuration used by the npm script; configurations with their own project lists may differ.
+- Select one browser: `npm run test:cdb-companies-ui -- --project=edge`.
+- Select multiple browsers by repeating `--project`: `npm run test:cdb-companies-ui -- --project=chrome --project=edge`.
+- Run all projects configured for the script by omitting `--project`: `npm run test:cdb-companies-ui`.
+- Show the selected browser window: `npm run test:cdb-companies-ui -- --headed --project=edge`.
+- Verify selected project discovery before execution: `npm run test:cdb-companies-ui -- --project=chrome --project=edge --list`.
+- The SCA mobile suite combines browser and viewport names (for example, `edge-mobile-320`). Select all sizes for one browser with `npm run test:sca-lot-tracker-mobile -- --project='edge-*'`, or multiple browsers with `--project='chrome-*' --project='edge-*'`. Select a single size with `--project=edge-mobile-320`. Omitting `--project` runs all browser and viewport combinations.
+- Preserve mobile emulation settings: Firefox cannot run cases that set `isMobile: true`. Report this incompatibility instead of silently changing or skipping those cases.
+- Creation and update suites run their actions once per selected project. Keep one worker, no retries, and no repetitions; use an explicit `--project` when only one execution is intended.
+
 ## Coding Standards
 
 - TypeScript

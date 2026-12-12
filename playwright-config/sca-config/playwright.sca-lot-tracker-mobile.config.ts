@@ -1,4 +1,4 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 import * as dotenv from "dotenv";
 import globalConfig from "../../playwright.config";
@@ -38,8 +38,15 @@ export default defineConfig({
     ["json", { outputFile: resolve(__dirname, "../../test-results/" + reportName + "-summary.json") }],
   ],
   use: { headless: true, launchOptions: { slowMo: globalConfig.use?.launchOptions?.slowMo }, actionTimeout: 20_000, navigationTimeout: 60_000, trace: "off", video: "off", screenshot: "off" },
-  projects: sizes.map(size => ({ name: size.name, use: {
-    ...devices["Desktop Chrome"], viewport: { width: size.width, height: size.height },
-    isMobile: !size.name.startsWith("desktop"), hasTouch: !size.name.startsWith("desktop"),
-  } })),
+  // Select a browser across all sizes with --project='edge-*', for example.
+  projects: globalConfig.projects?.flatMap(browser => sizes.map(size => ({
+    name: `${browser.name}-${size.name}`,
+    use: {
+      ...browser.use,
+      viewport: { width: size.width, height: size.height },
+      // Preserve mobile emulation; Firefox does not support isMobile: true.
+      isMobile: !size.name.startsWith("desktop"),
+      hasTouch: !size.name.startsWith("desktop"),
+    },
+  }))),
 });
